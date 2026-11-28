@@ -1,0 +1,2298 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>台灣單車冒險群島 | 3D 腳踏車休閒路線互動探索</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Noto Sans TC & Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
+  <!-- Import Map for Three.js & OrbitControls -->
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+  <style>
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body, html {
+      margin: 0; padding: 0; width: 100%; height: 100%;
+      overflow: hidden;
+      font-family: 'Noto Sans TC', 'Inter', sans-serif;
+      background: linear-gradient(180deg, #60b8ff 0%, #bae6fd 60%, #e0f2fe 100%);
+      user-select: none;
+    }
+    #canvas-container {
+      position: fixed; inset: 0; width: 100%; height: 100%; z-index: 1;
+    }
+    /* Custom Scrollbar */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: rgba(255,255,255,0.4); border-radius: 99px; }
+    ::-webkit-scrollbar-thumb { background: rgba(16, 185, 129, 0.5); border-radius: 99px; }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(16, 185, 129, 0.8); }
+
+    .glass-panel {
+      background: rgba(255, 255, 255, 0.90);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.85);
+      box-shadow: 0 12px 32px -4px rgba(14, 116, 144, 0.18);
+    }
+    .panel-transition {
+      transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.3s ease;
+    }
+    .btn-bouncy {
+      transition: transform 0.15s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.15s ease;
+    }
+    .btn-bouncy:active { transform: scale(0.95); }
+    @keyframes floatSlow {
+      0%, 100% { transform: translateY(0px); }
+      50% { transform: translateY(-4px); }
+    }
+    .animate-float { animation: floatSlow 3s ease-in-out infinite; }
+  </style>
+</head>
+<body class="text-slate-800">
+
+  <!-- 3D WebGL Canvas -->
+  <div id="canvas-container"></div>
+
+  <!-- Toast Notification Box -->
+  <div id="toast-container" class="fixed top-4 left-1/2 -translate-x-1/2 z-50 pointer-events-none flex flex-col items-center gap-2 w-full max-w-md px-4"></div>
+
+  <!-- Floating Expand Button (Visible when Left Sidebar is collapsed) -->
+  <button id="btn-expand-left" onclick="UI.toggleLeftSidebar(true)"
+    class="hidden fixed top-4 left-4 z-30 glass-panel px-4 py-2.5 rounded-2xl text-emerald-700 font-bold text-sm flex items-center gap-2 hover:bg-white btn-bouncy shadow-lg">
+    <span class="text-lg">🚲</span>
+    <span>展開導覽選單</span>
+  </button>
+
+  <!-- LEFT SIDEBAR: Site Title, Intro, Progress & Main Tools -->
+  <aside id="left-sidebar"
+    class="panel-transition fixed top-3 left-3 bottom-3 w-[320px] max-w-[calc(100vw-24px)] z-20 glass-panel rounded-3xl flex flex-col overflow-hidden">
+    <!-- Header -->
+    <div class="p-4 bg-gradient-to-r from-emerald-500 to-teal-500 text-white flex items-center justify-between shrink-0">
+      <div class="flex items-center gap-2.5">
+        <div class="w-10 h-10 rounded-2xl bg-white/20 flex items-center justify-center text-2xl shadow-inner">🚴</div>
+        <div>
+          <h1 class="font-black text-base tracking-wide leading-tight">台灣單車冒險群島</h1>
+          <p class="text-[11px] text-emerald-50 font-medium">3D 休閒自行車道探索世界</p>
+        </div>
+      </div>
+      <button onclick="UI.toggleLeftSidebar(false)" title="一鍵收合左側欄"
+        class="w-8 h-8 rounded-xl bg-white/20 hover:bg-white/30 flex items-center justify-center text-white font-bold btn-bouncy">
+        ◀
+      </button>
+    </div>
+
+    <!-- Scrollable Content -->
+    <div class="p-4 overflow-y-auto flex-1 space-y-4">
+      <!-- Intro Card -->
+      <div class="bg-sky-50/80 border border-sky-100 rounded-2xl p-3 text-xs text-slate-600 leading-relaxed">
+        <p class="font-bold text-sky-800 mb-1">🌤️ 歡迎來到空中單車樂園！</p>
+        <p>點擊任一座浮空島或迷你騎士，探索台灣 10 大經典休閒自行車道、回答趣味問答蒐集徽章，還能親手建造驛站與跨島自行車橋！</p>
+      </div>
+
+      <!-- Passport Summary Progress -->
+      <div class="bg-amber-50/90 border border-amber-200/80 rounded-2xl p-3.5">
+        <div class="flex items-center justify-between mb-1.5">
+          <span class="text-xs font-extrabold text-amber-800 flex items-center gap-1.5">🏆 單車探索護照進度</span>
+          <span id="left-progress-text" class="text-xs font-black text-amber-600">0 / 10 島 (0%)</span>
+        </div>
+        <div class="w-full h-2.5 bg-amber-200/60 rounded-full overflow-hidden">
+          <div id="left-progress-bar" class="h-full bg-gradient-to-r from-amber-400 to-orange-500 rounded-full transition-all duration-500" style="width: 0%"></div>
+        </div>
+        <button onclick="UI.openModal('passport')"
+          class="mt-2.5 w-full py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-bold text-xs shadow-sm btn-bouncy">
+          開啟完整任務護照與徽章牆
+        </button>
+      </div>
+
+      <!-- Main Function Buttons -->
+      <div class="grid grid-cols-2 gap-2">
+        <button onclick="TourSystem.start()"
+          class="p-2.5 rounded-2xl bg-sky-500 hover:bg-sky-600 text-white font-bold text-xs flex flex-col items-center gap-1 shadow-sm btn-bouncy">
+          <span class="text-lg">🚁</span>
+          <span>自動空中導覽</span>
+        </button>
+        <button onclick="UI.toggleBuilderDrawer()"
+          class="p-2.5 rounded-2xl bg-emerald-500 hover:bg-emerald-600 text-white font-bold text-xs flex flex-col items-center gap-1 shadow-sm btn-bouncy">
+          <span class="text-lg">🛠️</span>
+          <span>創意建造工坊</span>
+        </button>
+      </div>
+
+      <!-- Island Quick Jump List -->
+      <div>
+        <div class="flex items-center justify-between mb-2">
+          <h2 class="text-xs font-extrabold text-slate-700">🗺️ 10 大單車浮空島清單</h2>
+          <button onclick="WorldEngine.resetCameraOverview()" class="text-[11px] font-bold text-sky-600 hover:underline">俯瞰全群島</button>
+        </div>
+        <div id="island-list-container" class="space-y-1.5">
+          <!-- Populated dynamically by JS -->
+        </div>
+      </div>
+
+      <!-- Controls & Quality Help -->
+      <div class="bg-slate-100/80 rounded-2xl p-3 text-[11px] text-slate-500 space-y-1.5">
+        <div class="font-bold text-slate-700">🎮 操作與畫質設定</div>
+        <p>• 單指拖曳/左鍵旋轉、雙指縮放/滾輪縮放、點擊島嶼飛行聚焦。</p>
+        <div class="flex items-center justify-between pt-1">
+          <span>渲染畫質：</span>
+          <select id="quality-select" onchange="WorldEngine.setQuality(this.value)"
+            class="bg-white border border-slate-200 rounded-lg px-2 py-1 text-slate-700 font-semibold">
+            <option value="auto" selected>自動偵測</option>
+            <option value="high">高畫質 (陰影+高解析)</option>
+            <option value="low">省電流暢 (行動裝置)</option>
+          </select>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- RIGHT DRAWER: Island Detail, Real Data, Photo & Quiz -->
+  <section id="right-detail-panel"
+    class="panel-transition translate-x-[110%] opacity-0 fixed top-3 right-3 bottom-3 w-[380px] max-w-[calc(100vw-24px)] z-30 glass-panel rounded-3xl flex flex-col overflow-hidden">
+    <!-- Top Header -->
+    <div id="detail-header-bg" class="p-4 bg-gradient-to-r from-sky-500 to-cyan-500 text-white flex items-start justify-between shrink-0">
+      <div>
+        <span id="detail-region-badge" class="inline-block px-2.5 py-0.5 rounded-full bg-white/25 text-[11px] font-bold mb-1">縣市地點</span>
+        <h2 id="detail-title" class="font-black text-lg leading-snug">路線名稱</h2>
+      </div>
+      <button onclick="UI.closeDetailPanel()"
+        class="w-8 h-8 rounded-xl bg-white/20 hover:bg-white/30 flex items-center justify-center text-white font-bold btn-bouncy shrink-0">
+        ✕
+      </button>
+    </div>
+
+    <!-- Scrollable Body -->
+    <div id="detail-scroll-body" class="p-4 overflow-y-auto flex-1 space-y-4 text-sm">
+      <!-- Real Photo & Wikimedia Attribution Card -->
+      <div class="rounded-2xl overflow-hidden border border-slate-200 bg-slate-50 shadow-sm">
+        <div class="relative aspect-video bg-slate-200 overflow-hidden">
+          <img id="detail-photo" src="" alt="路線實景照片" class="w-full h-full object-cover" />
+          <div id="detail-photo-fallback" class="hidden absolute inset-0 flex flex-col items-center justify-center p-4 text-center bg-gradient-to-br from-sky-100 to-emerald-100 text-slate-700">
+            <span class="text-3xl mb-1">📸</span>
+            <p class="text-xs font-bold">受版權保護之外部實景圖庫</p>
+            <p class="text-[11px] text-slate-500 mt-0.5">請點擊下方「開啟原始圖庫與官方網頁」瀏覽實景照片</p>
+          </div>
+        </div>
+        <div class="p-2.5 bg-white text-[11px] text-slate-500 space-y-1">
+          <div class="flex items-center justify-between gap-2">
+            <span class="font-bold text-slate-700">📷 圖片來源與授權：</span>
+            <a id="detail-photo-source-link" href="#" target="_blank" rel="noopener noreferrer"
+              class="text-sky-600 font-bold hover:underline shrink-0">查看授權原始頁 ↗</a>
+          </div>
+          <p id="detail-photo-credit" class="leading-tight text-slate-500"></p>
+        </div>
+      </div>
+
+      <!-- Route Specs Badges -->
+      <div class="grid grid-cols-3 gap-2 text-center">
+        <div class="bg-emerald-50 border border-emerald-100 rounded-xl p-2">
+          <div class="text-[10px] text-emerald-600 font-bold">路線長度</div>
+          <div id="detail-length" class="text-xs font-black text-emerald-900 mt-0.5">--</div>
+        </div>
+        <div class="bg-sky-50 border border-sky-100 rounded-xl p-2">
+          <div class="text-[10px] text-sky-600 font-bold">騎乘難度</div>
+          <div id="detail-difficulty" class="text-xs font-black text-sky-900 mt-0.5">--</div>
+        </div>
+        <div class="bg-amber-50 border border-amber-100 rounded-xl p-2">
+          <div class="text-[10px] text-amber-600 font-bold">特色亮點</div>
+          <div id="detail-highlight" class="text-xs font-black text-amber-900 mt-0.5">--</div>
+        </div>
+      </div>
+
+      <!-- Introduction (100-200 chars) -->
+      <div>
+        <h3 class="font-extrabold text-slate-800 text-xs uppercase tracking-wider mb-1.5 flex items-center gap-1.5">
+          <span>📖</span> 路線真實介紹
+        </h3>
+        <p id="detail-intro" class="text-xs text-slate-600 leading-relaxed bg-white/80 p-3 rounded-2xl border border-slate-100"></p>
+      </div>
+
+      <!-- Background & Trivia -->
+      <div class="grid grid-cols-1 gap-2.5">
+        <div class="bg-indigo-50/70 border border-indigo-100 rounded-2xl p-3">
+          <h4 class="text-xs font-extrabold text-indigo-800 mb-1">🏛️ 歷史與環境背景</h4>
+          <p id="detail-background" class="text-xs text-slate-600 leading-relaxed"></p>
+        </div>
+        <div class="bg-amber-50/80 border border-amber-100 rounded-2xl p-3">
+          <h4 class="text-xs font-extrabold text-amber-800 mb-1">💡 單車騎士冷知識</h4>
+          <p id="detail-trivia" class="text-xs text-slate-600 leading-relaxed"></p>
+        </div>
+      </div>
+
+      <!-- Interactive Quiz Section -->
+      <div id="detail-quiz-box" class="bg-gradient-to-br from-emerald-50 to-teal-50 border-2 border-emerald-200 rounded-2xl p-3.5 space-y-2.5">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-black text-emerald-800 flex items-center gap-1.5">🎯 路線探索挑戰問答</span>
+          <span id="detail-badge-status" class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-200 text-emerald-800">未獲得徽章</span>
+        </div>
+        <p id="detail-quiz-question" class="text-xs font-bold text-slate-800 leading-snug"></p>
+        <div id="detail-quiz-options" class="space-y-1.5"></div>
+        <div id="detail-quiz-feedback" class="hidden text-xs font-bold p-2 rounded-xl"></div>
+      </div>
+
+      <!-- Official Links & Data Sources -->
+      <div class="bg-slate-50 border border-slate-200 rounded-2xl p-3 space-y-2">
+        <h4 class="text-xs font-extrabold text-slate-700">🔗 官方網站與可核實資料來源</h4>
+        <div id="detail-sources-list" class="space-y-1.5 text-xs"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- BOTTOM FLOATING BUILDER WORKSHOP BAR -->
+  <div id="builder-drawer"
+    class="panel-transition translate-y-[120%] opacity-0 fixed bottom-3 left-1/2 -translate-x-1/2 z-30 glass-panel rounded-3xl p-3 w-[760px] max-w-[calc(100vw-24px)]">
+    <div class="flex items-center justify-between pb-2 mb-2 border-b border-slate-200/80">
+      <div class="flex items-center gap-2">
+        <span class="text-lg">🛠️</span>
+        <div>
+          <h3 class="text-xs font-black text-slate-800">島嶼創意建造與跨島橋梁工坊</h3>
+          <p id="builder-hint-text" class="text-[11px] text-emerald-700 font-semibold">請選擇下方物件後，點擊任一座島嶼草地進行放置</p>
+        </div>
+      </div>
+      <div class="flex items-center gap-1.5">
+        <button onclick="BuilderSystem.undo()" title="撤銷上一步" class="px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-700 btn-bouncy">↩ 撤銷</button>
+        <button onclick="BuilderSystem.redo()" title="恢復下一步" class="px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-700 btn-bouncy">↪ 重做</button>
+        <button onclick="BuilderSystem.clearCustom()" title="清空自建物件與橋梁" class="px-2.5 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-xs font-bold text-rose-600 btn-bouncy">🗑️ 清空</button>
+        <button onclick="UI.toggleBuilderDrawer(false)" class="w-7 h-7 rounded-xl bg-slate-200/80 hover:bg-slate-300 text-slate-700 font-bold text-xs btn-bouncy">✕</button>
+      </div>
+    </div>
+
+    <!-- Tools & Items Palette -->
+    <div class="flex items-center gap-2 overflow-x-auto pb-1">
+      <!-- Mode Tools -->
+      <button data-tool="select" onclick="BuilderSystem.setMode('select')"
+        class="builder-tool-btn shrink-0 px-3 py-2 rounded-2xl border-2 border-sky-500 bg-sky-50 text-sky-800 flex flex-col items-center gap-0.5 min-w-[68px] btn-bouncy">
+        <span class="text-base">👆</span>
+        <span class="text-[10px] font-bold">選取/旋轉</span>
+      </button>
+      <button data-tool="bridge" onclick="BuilderSystem.setMode('bridge')"
+        class="builder-tool-btn shrink-0 px-3 py-2 rounded-2xl border border-slate-200 bg-white hover:bg-amber-50 text-slate-700 flex flex-col items-center gap-0.5 min-w-[74px] btn-bouncy">
+        <span class="text-base">🌉</span>
+        <span class="text-[10px] font-bold">跨島橋梁</span>
+      </button>
+
+      <div class="w-px h-9 bg-slate-200 shrink-0 mx-0.5"></div>
+
+      <!-- Buildable Items -->
+      <div id="builder-items-palette" class="flex items-center gap-1.5">
+        <!-- Generated dynamically -->
+      </div>
+    </div>
+
+    <!-- Selected Object Quick Actions (Visible when an object is selected in select mode) -->
+    <div id="builder-selected-actions" class="hidden mt-2 pt-2 border-t border-slate-200/80 flex items-center justify-between text-xs">
+      <span class="font-bold text-slate-700">已選取自建物件：<span id="selected-obj-name" class="text-emerald-600">驛站小屋</span></span>
+      <div class="flex items-center gap-2">
+        <button onclick="BuilderSystem.rotateSelected()" class="px-3 py-1 rounded-xl bg-sky-500 text-white font-bold btn-bouncy">🔄 旋轉 45°</button>
+        <button onclick="BuilderSystem.deleteSelected()" class="px-3 py-1 rounded-xl bg-rose-500 text-white font-bold btn-bouncy">❌ 刪除此物件</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- AUTO TOUR FLOATING CONTROLLER -->
+  <div id="tour-overlay"
+    class="hidden fixed bottom-5 left-1/2 -translate-x-1/2 z-30 glass-panel rounded-3xl p-4 w-[520px] max-w-[calc(100vw-24px)] border-2 border-sky-400">
+    <div class="flex items-center justify-between mb-1.5">
+      <span id="tour-step-badge" class="px-2.5 py-0.5 rounded-full bg-sky-500 text-white text-[11px] font-black">空中導覽 1 / 10</span>
+      <button onclick="TourSystem.stop()" class="text-xs font-bold text-slate-500 hover:text-rose-600">結束導覽 ✕</button>
+    </div>
+    <h3 id="tour-island-title" class="text-base font-black text-slate-800">路線名稱</h3>
+    <p id="tour-island-desc" class="text-xs text-slate-600 mt-1 line-clamp-2 leading-relaxed">導覽解說文字...</p>
+    <div class="flex items-center justify-center gap-2 mt-3">
+      <button onclick="TourSystem.prev()" class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-700 btn-bouncy">⏮ 上一座</button>
+      <button id="tour-pause-btn" onclick="TourSystem.togglePause()" class="px-4 py-1.5 rounded-xl bg-sky-500 hover:bg-sky-600 text-xs font-bold text-white btn-bouncy">⏸ 暫停</button>
+      <button onclick="TourSystem.next()" class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-700 btn-bouncy">下一座 ⏭</button>
+      <button onclick="TourSystem.openCurrentDetail()" class="px-3 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-xs font-bold text-white btn-bouncy">📖 看詳情</button>
+    </div>
+  </div>
+
+  <!-- NPC DIALOGUE POPUP CARD -->
+  <div id="npc-dialog-card"
+    class="hidden fixed bottom-5 left-1/2 -translate-x-1/2 z-30 glass-panel rounded-3xl p-4 w-[440px] max-w-[calc(100vw-24px)] border-2 border-amber-400">
+    <div class="flex items-start gap-3">
+      <div id="npc-avatar-icon" class="w-12 h-12 rounded-2xl bg-amber-100 border border-amber-300 flex items-center justify-center text-2xl shrink-0">🚴‍♂️</div>
+      <div class="flex-1">
+        <div class="flex items-center justify-between">
+          <div>
+            <h4 id="npc-name" class="text-sm font-black text-slate-800">單車領航員</h4>
+            <span id="npc-role" class="text-[11px] font-bold text-amber-700">路線嚮導</span>
+          </div>
+          <button onclick="UI.closeNpcDialog()" class="w-7 h-7 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-600">✕</button>
+        </div>
+        <p id="npc-speech" class="text-xs text-slate-700 mt-2 bg-white/80 p-2.5 rounded-xl border border-amber-100 leading-relaxed"></p>
+        <div class="flex items-center justify-end gap-2 mt-2.5">
+          <button id="npc-action-btn" class="px-3.5 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-bold btn-bouncy">
+            接受路線挑戰任務 🎯
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- PASSPORT MODAL -->
+  <div id="passport-modal" class="hidden fixed inset-0 z-40 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="glass-panel bg-white rounded-3xl w-full max-w-2xl max-h-[85vh] flex flex-col overflow-hidden shadow-2xl">
+      <div class="p-4 bg-gradient-to-r from-amber-500 to-orange-500 text-white flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <span class="text-2xl">🏅</span>
+          <div>
+            <h3 class="font-black text-base">台灣單車冒險任務護照</h3>
+            <p class="text-[11px] text-amber-100">本機瀏覽器自動儲存探索進度與成就徽章</p>
+          </div>
+        </div>
+        <button onclick="UI.closeModal('passport')" class="w-8 h-8 rounded-xl bg-white/20 hover:bg-white/30 font-bold">✕</button>
+      </div>
+      <div class="p-5 overflow-y-auto space-y-4">
+        <div class="flex items-center justify-between bg-amber-50 p-3.5 rounded-2xl border border-amber-200">
+          <div>
+            <div class="text-xs font-bold text-amber-800">目前收集成就</div>
+            <div id="modal-passport-summary" class="text-lg font-black text-amber-900 mt-0.5">已收集 0 / 10 枚單車徽章</div>
+          </div>
+          <div id="modal-passport-percent" class="text-2xl font-black text-orange-500">0%</div>
+        </div>
+        <div id="passport-badges-grid" class="grid grid-cols-2 sm:grid-cols-3 gap-3">
+          <!-- Populated dynamically -->
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MAIN APPLICATION SCRIPT (MODULAR ARCHITECTURE) -->
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    /**
+     * =========================================================================
+     * MODULE 1: DATA LAYER (台灣 10 大真實腳踏車休閒路線資料庫)
+     * 嚴格遵循可驗證真實地理、官方觀光署/風景區資料與 Wikimedia Commons 圖資出處
+     * =========================================================================
+     */
+    const BIKE_ROUTES_DATA = [
+      {
+        id: 'sunmoonlake',
+        name: '日月潭環湖自行車道',
+        region: '南投縣魚池鄉',
+        themeColor: '#0284c7',
+        groundColor: 0x5ec269,
+        accentColor: 0x0ea5e9,
+        landmarkType: 'sunmoonlake',
+        position: { x: 0, y: 1.5, z: 0 },
+        radius: 5.4,
+        length: '約 30 公里（水上段約 400 公尺）',
+        difficulty: '★☆☆☆☆ 親子悠閒',
+        highlight: 'CNN 評選全球十大最美車道',
+        intro: '日月潭環湖自行車道結合水社至向山段的「水上自行車道」，讓騎士彷彿騎行於碧綠湖面之上。沿途串聯水社壩、永結同心橋與清水模建築向山遊客中心，湖光山色倒映水面，是台灣最具代表性的國際級景觀單車路線。',
+        background: '日月潭為台灣最大天然湖泊，日管處分期建置環湖車道並於水社至向山間採用高架水上木棧道工法，減少對湖岸生態干擾，曾獲 CNN Travel 評選為全球十大最美自行車道之一。',
+        trivia: '永結橋與同心橋是專為自行車與行人設計的白色弧形景觀橋，因為造型浪漫，成為新人拍攝婚紗與單車騎士必停的打卡地標！',
+        photoUrl: 'https://upload.wikimedia.org/wikipedia/commons/thumb/9/9b/Sun_Moon_Lake_Xiangshan_Visitor_Center_201308.jpg/640px-Sun_Moon_Lake_Xiangshan_Visitor_Center_201308.jpg',
+        photoCredit: 'Wikimedia Commons / 作者：Solomon203 (CC BY-SA 3.0) - 日月潭向山行政暨遊客中心與湖景',
+        photoSourceUrl: 'https://commons.wikimedia.org/wiki/File:Sun_Moon_Lake_Xiangshan_Visitor_Center_201308.jpg',
+        sources: [
+          { title: '交通部觀光署日月潭國家風景區管理處 - 自行車道導覽', url: 'https://www.sunmoonlake.gov.tw/' },
+          { title: '交通部觀光署 - 台灣自行車旅遊網', url: 'https://taiwanbike.taiwan.net.tw/' }
+        ],
+        badge: { icon: '🌊', title: '日月潭水上騎士徽章' },
+        quiz: {
+          question: '日月潭環湖自行車道中，哪一段讓騎士有「騎在水面上」的獨特體驗？',
+          options: ['水社至向山段水上自行車道', '合歡山武嶺段', '阿里山神木林道'],
+          answer: 0
+        },
+        npcs: [
+          { name: '阿潭領騎員', role: '日月潭水上巡守員', speech: '歡迎來到日月潭！水社到向山這段水上木棧道平坦好騎，記得去向山遊客中心看看清水模建築喔！' },
+          { name: '小魚遊客', role: '親子單車旅客', speech: '湖面上的風吹起來好涼爽！我剛剛在同心橋拍了好多照片！' }
+        ]
+      },
+      {
+        id: 'caoling',
+        name: '舊草嶺環狀線自行車道',
+        region: '新北市貢寮區 / 宜蘭縣頭城鎮',
+        themeColor: '#b45309',
+        groundColor: 0x65a30d,
+        accentColor: 0xd97706,
+        landmarkType: 'caoling',
+        position: { x: 14, y: 2.5, z: -6 },
+        radius: 4.8,
+        length: '約 20 公里（隧道長 2,167 公尺）',
+        difficulty: '★★☆☆☆ 懷舊濱海',
+        highlight: '百年紅磚鐵道隧道與龜山島海景',
+        intro: '由建於 1924 年的舊草嶺鐵路隧道改建而成，騎士可在涼爽的百年紅磚隧道內伴隨《丟丟銅仔》民謠騎行，穿越新北與宜蘭縣界。出隧道後眼前豁然開朗，太平洋海景與龜山島近在咫尺，接續濱海自行車道形成山海環線。',
+        background: '舊草嶺隧道昔日為宜蘭線鐵路要道，1986 年新草嶺隧道通車後功成身退，2008 年正式轉型為北台灣首條以鐵路隧道改建的鐵馬隧道。',
+        trivia: '隧道內地板特別保留了仿鐵道軌道設計，而且隧道內部終年維持約 18～20 度的自然涼風，夏天騎進去就像吹天然冷氣！',
+        photoUrl: 'https://upload.wikimedia.org/wikipedia/commons/thumb/3/3a/Old_Caoling_Tunnel_south_portal_20140810.jpg/640px-Old_Caoling_Tunnel_south_portal_20140810.jpg',
+        photoCredit: 'Wikimedia Commons / 作者：Fcuk1203 (CC BY-SA 4.0) - 舊草嶺隧道南口「白雲飛處」門額',
+        photoSourceUrl: 'https://commons.wikimedia.org/wiki/File:Old_Caoling_Tunnel_south_portal_20140810.jpg',
+        sources: [
+          { title: '東北角及宜蘭海岸國家風景區 - 舊草嶺環狀線', url: 'https://www.necoast-nsa.gov.tw/' },
+          { title: '交通部觀光署 - 台灣自行車旅遊網', url: 'https://taiwanbike.taiwan.net.tw/' }
+        ],
+        badge: { icon: '🚇', title: '穿越百年隧道鐵馬徽章' },
+        quiz: {
+          question: '騎乘舊草嶺隧道自行車道時，穿越隧道後會從新北市抵達哪一個縣市？',
+          options: ['桃園市', '宜蘭縣頭城鎮', '新竹縣'],
+          answer: 1
+        },
+        npcs: [
+          { name: '老站長阿福', role: '鐵道文化解說員', speech: '聽見《丟丟銅仔》的音樂了嗎？這座紅磚隧道從 1924 年就存在囉，出洞口就能看見龜山島！' },
+          { name: '海風小妹', role: '濱海追風騎士', speech: '福隆便當補充體力後再出發騎環狀線，海邊的風景真的無敵！' }
+        ]
+      },
+      {
+        id: 'dongfeng',
+        name: '東豐自行車綠廊',
+        region: '台中市豐原區至東勢區',
+        themeColor: '#15803d',
+        groundColor: 0x4ade80,
+        accentColor: 0x16a34a,
+        landmarkType: 'dongfeng',
+        position: { x: -13, y: 2.2, z: -7 },
+        radius: 5.0,
+        length: '約 13.6 公里',
+        difficulty: '★☆☆☆☆ 綠蔭平坦',
+        highlight: '全台首條廢棄鐵道改建自行車專用道',
+        intro: '東豐自行車綠廊利用台鐵東勢支線廢棄鐵道改建而成，沿途綠樹成蔭形成天然綠色隧道，且全線無汽機車干擾。路線經過石岡水壩、0蛋月台與梅子鐵橋，大甲溪畔與客家山城風光盡收眼底，非常適合全家大小同遊。',
+        background: '台鐵東勢線於 1991 年停駛，台中市政府於 2000 年將其改建為全台第一條由廢棄鐵道轉型的自行車專用道，帶動全台鐵馬道風潮。',
+        trivia: '沿途的「0蛋月台」原本叫「零擔月台」，是過去居民將農產品集中等待火車貨運批發的集散地，後來諧音變成了可愛的「0蛋月台」！',
+        photoUrl: 'https://upload.wikimedia.org/wikipedia/commons/thumb/a/a2/Dongfeng_Bicycle_Greenway_20120714.jpg/640px-Dongfeng_Bicycle_Greenway_20120714.jpg',
+        photoCredit: 'Wikimedia Commons / 作者：Solomon203 (CC BY-SA 3.0) - 東豐自行車綠廊綠蔭車道',
+        photoSourceUrl: 'https://commons.wikimedia.org/wiki/File:Dongfeng_Bicycle_Greenway_20120714.jpg',
+        sources: [
+          { title: '臺中觀光旅遊網 - 東豐自行車綠廊', url: 'https://travel.taichung.gov.tw/' },
+          { title: '交通部觀光署 - 台灣自行車旅遊網', url: 'https://taiwanbike.taiwan.net.tw/' }
+        ],
+        badge: { icon: '🌳', title: '綠色隧道小樹苗徽章' },
+        quiz: {
+          question: '東豐自行車綠廊是由哪一條廢棄鐵路支線改建而成的？',
+          options: ['台鐵東勢支線', '台鐵集集支線', '台鐵平溪支線'],
+          answer: 0
+        },
+        npcs: [
+          { name: '綠廊園丁阿木', role: '綠色隧道維護員', speech: '這裡整條路都有大樹遮蔭，完全沒有汽車干擾，是全台第一條舊鐵道改建的單車綠廊喔！' },
+          { name: '客家小弟', role: '東勢果園小幫手', speech: '騎到終點東勢客家文化園區，記得品嚐道地的客家美食！' }
+        ]
+      },
+      {
+        id: 'houfeng',
+        name: '后豐鐵馬道',
+        region: '台中市豐原區至后里區',
+        themeColor: '#dc2626',
+        groundColor: 0x84cc16,
+        accentColor: 0xef4444,
+        landmarkType: 'houfeng',
+        position: { x: -15, y: 1.2, z: 7 },
+        radius: 4.7,
+        length: '約 5.8 公里（可銜接東豐綠廊）',
+        difficulty: '★☆☆☆☆ 經典鐵道',
+        highlight: '大甲溪花梁鋼橋與九號隧道',
+        intro: '后豐鐵馬道起點位於豐原國道四號高架橋下，與東豐自行車綠廊相接。路線最大亮點為橫跨大甲溪的「花梁鋼橋」與長達 1.2 公里的百年「九號隧道」，騎士能體驗在鋼構桁架橋上俯瞰溪谷的震撼視野，終點直達后里馬場。',
+        background: '大甲溪花梁鋼橋建於 1908 年，採用下部桁架式鋼梁結構，兼具歷史建築與工程美學；九號隧道亦同為日治時期舊山線鐵道遺跡。',
+        trivia: '花梁鋼橋共有六座花梁鋼桁架，橋墩使用紅磚與石材砌成，雖然經歷百年風雨與地震，結構依然堅固如昔！',
+        photoUrl: 'https://upload.wikimedia.org/wikipedia/commons/thumb/1/1a/Dajia_River_Steel_Bridge_20120714.jpg/640px-Dajia_River_Steel_Bridge_20120714.jpg',
+        photoCredit: 'Wikimedia Commons / 作者：Solomon203 (CC BY-SA 3.0) - 后豐鐵馬道大甲溪花梁鋼橋',
+        photoSourceUrl: 'https://commons.wikimedia.org/wiki/File:Dajia_River_Steel_Bridge_20120714.jpg',
+        sources: [
+          { title: '臺中觀光旅遊網 - 后豐鐵馬道', url: 'https://travel.taichung.gov.tw/' },
+          { title: '文化部文化資產局 - 舊山線大甲溪鐵橋', url: 'https://nchdb.boch.gov.tw/' }
+        ],
+        badge: { icon: '🌉', title: '花梁鋼橋工程師徽章' },
+        quiz: {
+          question: '后豐鐵馬道橫跨大甲溪的百年歷史鋼橋名稱是什麼？',
+          options: ['西螺大橋', '大甲溪花梁鋼橋', '關渡大橋'],
+          answer: 1
+        },
+        npcs: [
+          { name: '鋼橋技師阿強', role: '鐵道橋梁導覽員', speech: '腳下這座花梁鋼橋建於 1908 年，以前可是火車走的舊山線鐵橋呢！' },
+          { name: '馬場小騎師', role: '后里馬場見習生', speech: '穿過九號隧道就會抵達后里馬場囉，騎完單車還能去看駿馬！' }
+        ]
+      },
+      {
+        id: 'chishang',
+        name: '池上大坡池與伯朗大道環線',
+        region: '台東縣池上鄉',
+        themeColor: '#eab308',
+        groundColor: 0xeab308,
+        accentColor: 0xfacc15,
+        landmarkType: 'chishang',
+        position: { x: 14, y: 1.4, z: 8 },
+        radius: 5.2,
+        length: '約 17.5 公里',
+        difficulty: '★☆☆☆☆ 稻浪田園',
+        highlight: '一望無際金黃稻浪與無電線桿天堂路',
+        intro: '位於花東縱谷的池上自行車道，串聯生態豐富的大坡池、錦新三號道路（伯朗大道）與天堂路。整片稻田區沒有任何電線桿遮擋視線，隨著季節變換呈現翠綠秧苗或金黃稻浪，遠方中央山脈與海岸山脈環抱，宛如置身田園畫作。',
+        background: '池上鄉因水質純淨、土壤肥沃孕育出聞名全台的「池上米」，當地農民與鄉公所共同維護稻田景觀區，實施車輛管制以保護田園生態。',
+        trivia: '伯朗大道旁的茄苳樹（俗稱金城武樹）原本只是農民在田間工作時乘涼休息的奉茶樹，因為風景太美而成為全台最知名的農業地標！',
+        photoUrl: 'https://upload.wikimedia.org/wikipedia/commons/thumb/3/3c/Brown_Boulevard_in_Chishang_201410.jpg/640px-Brown_Boulevard_in_Chishang_201410.jpg',
+        photoCredit: 'Wikimedia Commons / 作者：othree (CC BY 2.0) - 台東池上伯朗大道與稻田景觀',
+        photoSourceUrl: 'https://commons.wikimedia.org/wiki/File:Brown_Boulevard_in_Chishang_201410.jpg',
+        sources: [
+          { title: '花東縱谷國家風景區管理處 - 池上自行車道', url: 'https://www.erv-nsa.gov.tw/' },
+          { title: '交通部觀光署 - 台灣自行車旅遊網', url: 'https://taiwanbike.taiwan.net.tw/' }
+        ],
+        badge: { icon: '🌾', title: '金黃稻浪追風徽章' },
+        quiz: {
+          question: '台東池上伯朗大道田園景觀區最著名的視覺特色是什麼？',
+          options: ['整片稻田沒有一根電線桿', '沿途都是海底隧道', '全部都是雪山冰河'],
+          answer: 0
+        },
+        npcs: [
+          { name: '稻田伯伯', role: '池上好米守護者', speech: '這裡的稻田沒有電線桿擋住天空，記得騎在車道上，不要踩進農民辛苦種植的稻田喔！' },
+          { name: '縱谷旅人', role: '單車環島攝影師', speech: '清晨從大坡池出發騎向伯朗大道，山嵐飄在山腰上的樣子美極了！' }
+        ]
+      },
+      {
+        id: 'bali',
+        name: '八里左岸自行車道',
+        region: '新北市八里區',
+        themeColor: '#0d9488',
+        groundColor: 0x4ade80,
+        accentColor: 0x14b8a6,
+        landmarkType: 'bali',
+        position: { x: -5, y: 3.4, z: -15 },
+        radius: 4.5,
+        length: '約 15 公里（觀音坑溪口至八仙海岸）',
+        difficulty: '★☆☆☆☆ 河岸微風',
+        highlight: '挖子尾紅樹林生態與十三行博物館',
+        intro: '沿著淡水河左岸蜿蜒的八里左岸自行車道，串聯渡船頭老街、左岸公園、挖子尾自然保留區及十三行博物館。騎士可近距離觀察招潮蟹與水筆仔紅樹林濕地生態，也能遠眺對岸淡水小鎮與大屯山景，是一條兼具自然生態與史前文化的親子路線。',
+        background: '八里左岸經過新北市政府多年水岸整治，整合公園綠地、生態木棧道與單車道，成為北台灣假日家庭單車出遊首選。',
+        trivia: '十三行博物館的建築造型靈感來自「考古發掘」與「先民乘船渡海」，傾斜的八角塔象徵毀壞的遺跡與無法還原的歷史！',
+        photoUrl: 'https://upload.wikimedia.org/wikipedia/commons/thumb/1/14/Shihsanhang_Museum_of_Archaeology_201305.jpg/640px-Shihsanhang_Museum_of_Archaeology_201305.jpg',
+        photoCredit: 'Wikimedia Commons / 作者：Solomon203 (CC BY-SA 3.0) - 新北市立十三行博物館建築外觀',
+        photoSourceUrl: 'https://commons.wikimedia.org/wiki/File:Shihsanhang_Museum_of_Archaeology_201305.jpg',
+        sources: [
+          { title: '新北市觀光旅遊網 - 八里左岸自行車道', url: 'https://newtaipei.travel/' },
+          { title: '新北市立十三行博物館官方網站', url: 'https://www.sshm.ntpc.gov.tw/' }
+        ],
+        badge: { icon: '🦀', title: '左岸紅樹林生態徽章' },
+        quiz: {
+          question: '八里左岸自行車道終點附近的「十三行博物館」，主要展示哪一類主題？',
+          options: ['史前考古與十三行文化', '太空火箭科學', '高山鐵路蒸汽火車'],
+          answer: 0
+        },
+        npcs: [
+          { name: '考古小博士', role: '十三行文化解說員', speech: '你知道嗎？十三行遺址可是台灣少數發現煉鐵作坊的史前遺址喔！' },
+          { name: '招潮蟹觀察員', role: '挖子尾濕地志工', speech: '退潮時在挖子尾紅樹林旁邊，可以看到好多揮舞大螯的招潮蟹！' }
+        ]
+      },
+      {
+        id: 'tamsui',
+        name: '淡水金色水岸自行車道',
+        region: '新北市淡水區',
+        themeColor: '#f97316',
+        groundColor: 0x65a30d,
+        accentColor: 0xfb923c,
+        landmarkType: 'tamsui',
+        position: { x: 6, y: 3.6, z: -15 },
+        radius: 4.5,
+        length: '約 10 公里（關渡至淡水漁人碼頭）',
+        difficulty: '★☆☆☆☆ 夕陽浪漫',
+        highlight: '淡水夕照、紅毛城古蹟與情人橋',
+        intro: '從關渡大橋出發，沿著淡水河右岸一路騎往淡水老街、紅毛城、海關碼頭直至漁人碼頭。傍晚時分，夕陽將河面染成一片耀眼金黃，「淡水夕照」美景令人流連忘返，還能搭乘渡輪連通八里左岸完成雙岸環騎。',
+        background: '淡水自古為北台灣重要貿易港口，金色水岸自行車道串聯了多處國定古蹟與河口紅樹林自然保留區，展現豐富人文底蘊。',
+        trivia: '淡水漁人碼頭的「情人橋」是一座單面斜張橋，流線型白帆造型象徵一帆風順，傍晚時分常吸引大批單車騎士停下欣賞落日！',
+        photoUrl: 'https://upload.wikimedia.org/wikipedia/commons/thumb/c/c8/Tamsui_Fisherman%27s_Wharf_Lover%27s_Bridge_2012.jpg/640px-Tamsui_Fisherman%27s_Wharf_Lover%27s_Bridge_2012.jpg',
+        photoCredit: 'Wikimedia Commons / 作者：lienyuan lee (CC BY 3.0) - 淡水漁人碼頭情人橋風光',
+        photoSourceUrl: 'https://commons.wikimedia.org/wiki/File:Tamsui_Fisherman%27s_Wharf_Lover%27s_Bridge_2012.jpg',
+        sources: [
+          { title: '新北市觀光旅遊網 - 金色水岸自行車道', url: 'https://newtaipei.travel/' },
+          { title: '新北市立淡水古蹟博物館', url: 'https://www.tshs.ntpc.gov.tw/' }
+        ],
+        badge: { icon: '🌅', title: '金色水岸夕陽騎士徽章' },
+        quiz: {
+          question: '淡水金色水岸自行車道北端終點「漁人碼頭」的著名白色地標橋梁叫什麼名字？',
+          options: ['情人橋', '鵬灣跨海大橋', '七星潭景觀橋'],
+          answer: 0
+        },
+        npcs: [
+          { name: '水岸畫家小安', role: '淡水夕陽寫生家', speech: '下午四五點騎到海關碼頭或情人橋，金色夕陽灑在觀音山上的畫面真的超美！' },
+          { name: '渡輪船長', role: '淡水八里藍色公路', speech: '單車也可以牽上渡輪喔！只要幾分鐘就能從淡水直達對岸的八里左岸！' }
+        ]
+      },
+      {
+        id: 'dongshan',
+        name: '宜蘭冬山河親水公園自行車道',
+        region: '宜蘭縣冬山鄉 / 五結鄉',
+        themeColor: '#059669',
+        groundColor: 0x34d399,
+        accentColor: 0x10b981,
+        landmarkType: 'dongshan',
+        position: { x: 21, y: 1.8, z: 1 },
+        radius: 4.6,
+        length: '約 24 公里（上下游兩岸全線）',
+        difficulty: '★☆☆☆☆ 蘭陽水鄉',
+        highlight: '利澤簡紅橋、瓜棚火車站與水岸綠地',
+        intro: '沿著有「宜蘭希望之河」美稱的冬山河兩岸闢建，從冬山火車站出發，途經冬山河生態綠舟、親水公園與傳統藝術中心。車道平緩筆直，兩岸草坡如茵，鮮紅色的利澤簡橋倒映河面，展現蘭陽平原純淨的水鄉風情。',
+        background: '冬山河過去常有水患，經過截彎取直與景觀整治後，成為台灣河川生態與親水休憩空間改造的典範。',
+        trivia: '起點附近的「冬山火車站」是台灣第一座以休閒觀光為目的設計的瓜棚造型高架車站，遠看就像一座巨大的綠色溫室！',
+        photoUrl: 'https://upload.wikimedia.org/wikipedia/commons/thumb/8/88/Dongshan_River_Water_Park_201308.jpg/640px-Dongshan_River_Water_Park_201308.jpg',
+        photoCredit: 'Wikimedia Commons / 作者：Solomon203 (CC BY-SA 3.0) - 宜蘭冬山河親水公園景觀',
+        photoSourceUrl: 'https://commons.wikimedia.org/wiki/File:Dongshan_River_Water_Park_201308.jpg',
+        sources: [
+          { title: '宜蘭勁好玩 - 冬山河自行車道', url: 'https://travel.yilan.tw/' },
+          { title: '交通部觀光署 - 台灣自行車旅遊網', url: 'https://taiwanbike.taiwan.net.tw/' }
+        ],
+        badge: { icon: '🚣', title: '冬山河希望水岸徽章' },
+        quiz: {
+          question: '冬山河自行車道起點附近的「冬山火車站」，其獨特的建築外觀設計靈感是什麼？',
+          options: ['綠色瓜棚造型', '太空飛碟造型', '城堡尖塔造型'],
+          answer: 0
+        },
+        npcs: [
+          { name: '蘭陽划船手', role: '冬山河水上教練', speech: '冬山河兩岸的車道又平又直，一邊騎車還能看到河面上練習划船的選手喔！' },
+          { name: '瓜棚站務員', role: '冬山車站導覽員', speech: '記得抬頭看看冬山車站的弧形瓜棚屋頂，這可是宜蘭超人氣的地標！' }
+        ]
+      },
+      {
+        id: 'qixingtan',
+        name: '花蓮七星潭濱海自行車道',
+        region: '花蓮縣新城鄉 / 花蓮市',
+        themeColor: '#2563eb',
+        groundColor: 0x6ee7b7,
+        accentColor: 0x3b82f6,
+        landmarkType: 'qixingtan',
+        position: { x: 4, y: 1.0, z: 14 },
+        radius: 4.8,
+        length: '約 21 公里（德燕濱海植物園區至南濱）',
+        difficulty: '★★☆☆☆ 太平洋海風',
+        highlight: '月牙灣礫石海灘與太平洋漸層藍海',
+        intro: '沿著花蓮海岸線修築的七星潭濱海自行車道，一側是壯闊的太平洋漸層藍海，另一側則是層巒疊翠的中央山脈與清水斷崖遠景。車道經過七星潭月牙灣、四八高地、奇萊鼻燈塔與花蓮港景觀橋，海浪拍打礫石的療癒聲響一路相伴。',
+        background: '七星潭雖名為「潭」，實為太平洋一處優美的弧形海灣（月牙灣），因海床陡降且礫石晶瑩剔透，成為花蓮最具代表性的海岸風景區。',
+        trivia: '七星潭海灘是由長年海浪沖刷而成的圓潤鵝卵石（礫石）組成，為了保護海岸地形，千萬不要把海邊的石頭帶回家喔！',
+        photoUrl: 'https://upload.wikimedia.org/wikipedia/commons/thumb/4/4e/Qixingtan_Beach_Hualien_2014.jpg/640px-Qixingtan_Beach_Hualien_2014.jpg',
+        photoCredit: 'Wikimedia Commons / 作者：CEphoto, Uwe Aranas (CC BY-SA 3.0) - 花蓮七星潭月牙灣海岸',
+        photoSourceUrl: 'https://commons.wikimedia.org/wiki/File:Qixingtan_Beach_Hualien_2014.jpg',
+        sources: [
+          { title: '花蓮觀光資訊網 - 兩潭自行車道（七星潭段）', url: 'https://tour-hualien.hl.gov.tw/' },
+          { title: '交通部觀光署 - 台灣自行車旅遊網', url: 'https://taiwanbike.taiwan.net.tw/' }
+        ],
+        badge: { icon: '🐋', title: '太平洋月牙灣騎士徽章' },
+        quiz: {
+          question: '花蓮七星潭海岸最特別的地質景觀是什麼？',
+          options: ['圓潤鵝卵石組成的月牙灣礫石灘', '黑色火山熔岩沙漠', '紅樹林泥灘地'],
+          answer: 0
+        },
+        npcs: [
+          { name: '燈塔守望員', role: '奇萊鼻燈塔志工', speech: '騎上四八高地俯瞰七星潭月牙灣，太平洋的漸層藍色會讓你驚呼連連！' },
+          { name: '礫石小衛士', role: '海岸生態保育員', speech: '海邊的鵝卵石很漂亮，但請把它們留在海灘上保護海岸線喔！' }
+        ]
+      },
+      {
+        id: 'lotuspond',
+        name: '高雄愛河蓮池潭自行車道',
+        region: '高雄市左營區 / 三民區 / 鼓山區',
+        themeColor: '#9333ea',
+        groundColor: 0x4ade80,
+        accentColor: 0xa855f7,
+        landmarkType: 'lotuspond',
+        position: { x: -7, y: 1.3, z: 14 },
+        radius: 4.8,
+        length: '約 24.5 公里（愛河連接蓮池潭系統）',
+        difficulty: '★☆☆☆☆ 港都風情',
+        highlight: '龍虎塔傳統建築與愛河水岸綠廊',
+        intro: '串聯高雄母親之河「愛河」與左營歷史名勝「蓮池潭」的都會水岸自行車道。騎士可從愛河之心出發，沿著綠意盎然的河岸騎行至蓮池潭，欣賞著名的龍虎塔、春秋閣與玄天上帝神像，感受南台灣熱情陽光與現代港都水岸的完美融合。',
+        background: '高雄市政府建置完善的愛河與蓮池潭自行車路網，將城市公園、濕地與左營舊城古蹟連結成友善的低碳旅遊廊道。',
+        trivia: '參觀蓮池潭著名的「龍虎塔」有個傳統小規矩：一定要「龍口進、虎口出」，象徵趨吉避凶、消災解厄！',
+        photoUrl: 'https://upload.wikimedia.org/wikipedia/commons/thumb/0/08/Dragon_and_Tiger_Pagodas_Kaohsiung_2013.jpg/640px-Dragon_and_Tiger_Pagodas_Kaohsiung_2013.jpg',
+        photoCredit: 'Wikimedia Commons / 作者：lien yuan lee (CC BY 3.0) - 高雄左營蓮池潭龍虎塔',
+        photoSourceUrl: 'https://commons.wikimedia.org/wiki/File:Dragon_and_Tiger_Pagodas_Kaohsiung_2013.jpg',
+        sources: [
+          { title: '高雄旅遊網 - 愛河蓮池潭自行車道', url: 'https://khh.travel/' },
+          { title: '交通部觀光署 - 台灣自行車旅遊網', url: 'https://taiwanbike.taiwan.net.tw/' }
+        ],
+        badge: { icon: '🐉', title: '蓮池潭龍虎雙塔徽章' },
+        quiz: {
+          question: '參觀高雄蓮池潭「龍虎塔」時，傳統習俗建議的正確參觀動線為何？',
+          options: ['龍口進、虎口出', '虎口進、龍口出', '只能從塔頂降落'],
+          answer: 0
+        },
+        npcs: [
+          { name: '左營文化小導遊', role: '蓮池潭古蹟解說員', speech: '記得口訣「龍口進、虎口出」！沿著愛河水岸一路騎過來平坦又舒服！' },
+          { name: '港都陽光騎士', role: '高雄單車俱樂部', speech: '高雄的陽光超熱情，傍晚騎在愛河之心看燈光倒映在水面上特別浪漫！' }
+        ]
+      }
+    ];
+
+    // Builder Items Configuration
+    const BUILDER_ITEMS = [
+      { type: 'station', name: '單車驛站', icon: '🏠' },
+      { type: 'tree', name: '行道大樹', icon: '🌲' },
+      { type: 'flower', name: '彩色花圃', icon: '🌷' },
+      { type: 'lamp', name: '景觀路燈', icon: '🏮' },
+      { type: 'bench', name: '休憩長椅', icon: '🪑' },
+      { type: 'balloon', name: '加油氣球', icon: '🎈' },
+      { type: 'flag', name: '里程旗幟', icon: '🚩' },
+      { type: 'bikerack', name: '單車停放架', icon: '🚲' }
+    ];
+
+    /**
+     * =========================================================================
+     * MODULE 2: STATE & STORAGE MANAGEMENT (任務護照與自建場景儲存)
+     * =========================================================================
+     */
+    const AppState = {
+      completedQuizzes: new Set(),
+      customObjects: [], // { uid, islandId, type, x, y, z, rotY }
+      customBridges: [], // { uid, fromId, toId }
+      selectedIslandId: null,
+
+      load() {
+        try {
+          const savedQuizzes = JSON.parse(localStorage.getItem('tw_bike_islands_quizzes') || '[]');
+          this.completedQuizzes = new Set(savedQuizzes);
+
+          const savedWorld = JSON.parse(localStorage.getItem('tw_bike_islands_world') || 'null');
+          if (savedWorld) {
+            this.customObjects = savedWorld.objects || [];
+            this.customBridges = savedWorld.bridges || [];
+          }
+        } catch (e) {
+          console.warn('讀取本機儲存失敗:', e);
+        }
+      },
+
+      saveQuizzes() {
+        try {
+          localStorage.setItem('tw_bike_islands_quizzes', JSON.stringify([...this.completedQuizzes]));
+        } catch (e) {}
+      },
+
+      saveWorld() {
+        try {
+          localStorage.setItem('tw_bike_islands_world', JSON.stringify({
+            objects: this.customObjects,
+            bridges: this.customBridges
+          }));
+        } catch (e) {}
+      }
+    };
+
+    /**
+     * =========================================================================
+     * MODULE 3: LOW POLY 3D PROCEDURAL ASSET FACTORY (幾何模型產生器)
+     * =========================================================================
+     */
+    const AssetFactory = {
+      matCache: {},
+      getMat(color, roughness = 0.75, metalness = 0.05) {
+        const key = `${color}_${roughness}_${metalness}`;
+        if (!this.matCache[key]) {
+          this.matCache[key] = new THREE.MeshStandardMaterial({
+            color,
+            roughness,
+            metalness,
+            flatShading: true
+          });
+        }
+        return this.matCache[key];
+      },
+
+      // Create stylized Low Poly Tree
+      createTree(scale = 1, leafColor = 0x22c55e) {
+        const group = new THREE.Group();
+        const trunk = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.12 * scale, 0.18 * scale, 0.7 * scale, 6),
+          this.getMat(0x854d0e)
+        );
+        trunk.position.y = 0.35 * scale;
+        trunk.castShadow = true;
+        group.add(trunk);
+
+        const tiers = [
+          { r: 0.65, h: 0.85, y: 0.9 },
+          { r: 0.48, h: 0.75, y: 1.4 }
+        ];
+        tiers.forEach(t => {
+          const cone = new THREE.Mesh(
+            new THREE.ConeGeometry(t.r * scale, t.h * scale, 7),
+            this.getMat(leafColor)
+          );
+          cone.position.y = t.y * scale;
+          cone.castShadow = true;
+          group.add(cone);
+        });
+        return group;
+      },
+
+      // Create Mini Cartoon Cyclist / Tourist NPC
+      createNPC(shirtColor = 0x3b82f6, hasBike = true) {
+        const npcGroup = new THREE.Group();
+
+        // Body
+        const body = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.16, 0.2, 0.42, 8),
+          this.getMat(shirtColor)
+        );
+        body.position.y = 0.42;
+        body.castShadow = true;
+        npcGroup.add(body);
+
+        // Head
+        const head = new THREE.Mesh(
+          new THREE.SphereGeometry(0.17, 10, 10),
+          this.getMat(0xfde68a)
+        );
+        head.position.y = 0.76;
+        head.castShadow = true;
+        npcGroup.add(head);
+
+        // Bike Helmet
+        const helmet = new THREE.Mesh(
+          new THREE.SphereGeometry(0.185, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.55),
+          this.getMat(0xf97316)
+        );
+        helmet.position.y = 0.78;
+        npcGroup.add(helmet);
+
+        // Waving Arm
+        const arm = new THREE.Mesh(
+          new THREE.CapsuleGeometry(0.05, 0.22, 4, 6),
+          this.getMat(0xfde68a)
+        );
+        arm.position.set(0.22, 0.52, 0);
+        arm.rotation.z = -0.4;
+        npcGroup.add(arm);
+        npcGroup.userData.arm = arm;
+
+        // Optional Mini Bicycle
+        if (hasBike) {
+          const bikeGroup = new THREE.Group();
+          const wheelGeo = new THREE.TorusGeometry(0.16, 0.03, 6, 12);
+          const wheelMat = this.getMat(0x1e293b);
+          const frontWheel = new THREE.Mesh(wheelGeo, wheelMat);
+          frontWheel.position.set(0, 0.18, 0.34);
+          frontWheel.rotation.y = Math.PI / 2;
+
+          const backWheel = new THREE.Mesh(wheelGeo, wheelMat);
+          backWheel.position.set(0, 0.18, -0.34);
+          backWheel.rotation.y = Math.PI / 2;
+
+          const frame = new THREE.Mesh(
+            new THREE.BoxGeometry(0.06, 0.08, 0.68),
+            this.getMat(0xef4444)
+          );
+          frame.position.set(0, 0.26, 0);
+
+          const handlebar = new THREE.Mesh(
+            new THREE.BoxGeometry(0.32, 0.04, 0.04),
+            this.getMat(0x94a3b8)
+          );
+          handlebar.position.set(0, 0.45, 0.28);
+
+          bikeGroup.add(frontWheel, backWheel, frame, handlebar);
+          npcGroup.add(bikeGroup);
+        }
+
+        return npcGroup;
+      },
+
+      // Create Island Unique Landmark Architecture
+      createLandmark(type, accentColor) {
+        const group = new THREE.Group();
+
+        switch (type) {
+          case 'sunmoonlake': {
+            // Lake water disc + Curved Wooden Pier + Visitor Center Roof
+            const lake = new THREE.Mesh(
+              new THREE.CylinderGeometry(2.5, 2.5, 0.08, 20),
+              this.getMat(0x38bdf8, 0.2, 0.2)
+            );
+            lake.position.set(-0.6, 0.03, 0.4);
+            group.add(lake);
+
+            const pier = new THREE.Mesh(
+              new THREE.BoxGeometry(2.4, 0.12, 0.55),
+              this.getMat(0xd97706)
+            );
+            pier.position.set(-0.5, 0.12, 0.4);
+            pier.rotation.y = 0.3;
+            group.add(pier);
+
+            const building = new THREE.Mesh(
+              new THREE.BoxGeometry(1.7, 0.75, 1.1),
+              this.getMat(0xe2e8f0)
+            );
+            building.position.set(1.1, 0.38, -0.8);
+            building.castShadow = true;
+            group.add(building);
+            break;
+          }
+          case 'caoling': {
+            // Brick Railway Tunnel Arch + Green Turtle Island Silhouette
+            const tunnelWall = new THREE.Mesh(
+              new THREE.BoxGeometry(1.8, 1.4, 1.6),
+              this.getMat(0xb45309)
+            );
+            tunnelWall.position.set(-0.5, 0.7, -0.4);
+            tunnelWall.castShadow = true;
+            group.add(tunnelWall);
+
+            const tunnelHole = new THREE.Mesh(
+              new THREE.CylinderGeometry(0.55, 0.55, 1.65, 12),
+              this.getMat(0x1e293b)
+            );
+            tunnelHole.rotation.x = Math.PI / 2;
+            tunnelHole.position.set(-0.5, 0.5, -0.4);
+            group.add(tunnelHole);
+
+            const sea = new THREE.Mesh(
+              new THREE.BoxGeometry(1.6, 0.08, 2.2),
+              this.getMat(0x0284c7)
+            );
+            sea.position.set(1.4, 0.03, 0.5);
+            group.add(sea);
+            break;
+          }
+          case 'dongfeng': {
+            // Green Tunnel Archways + Old Train Platform
+            for (let i = -1; i <= 1; i++) {
+              const arch = new THREE.Mesh(
+                new THREE.TorusGeometry(0.85, 0.25, 6, 10, Math.PI),
+                this.getMat(0x16a34a)
+              );
+              arch.position.set(0, 0.1, i * 1.1);
+              arch.castShadow = true;
+              group.add(arch);
+            }
+            const stationSign = new THREE.Mesh(
+              new THREE.BoxGeometry(1.1, 0.6, 0.2),
+              this.getMat(0xfef08a)
+            );
+            stationSign.position.set(1.3, 0.4, -0.8);
+            group.add(stationSign);
+            break;
+          }
+          case 'houfeng': {
+            // Red Steel Truss Bridge across Blue River Strip
+            const river = new THREE.Mesh(
+              new THREE.BoxGeometry(1.5, 0.08, 3.8),
+              this.getMat(0x38bdf8)
+            );
+            river.position.set(0, 0.03, 0);
+            group.add(river);
+
+            const bridgeDeck = new THREE.Mesh(
+              new THREE.BoxGeometry(2.8, 0.15, 0.8),
+              this.getMat(0x991b1b)
+            );
+            bridgeDeck.position.set(0, 0.45, 0);
+            group.add(bridgeDeck);
+
+            const trussTop = new THREE.Mesh(
+              new THREE.BoxGeometry(2.6, 0.12, 0.7),
+              this.getMat(0xdc2626)
+            );
+            trussTop.position.set(0, 1.15, 0);
+            group.add(trussTop);
+
+            [-1.1, 0, 1.1].forEach(xPos => {
+              const pillar = new THREE.Mesh(
+                new THREE.BoxGeometry(0.12, 0.75, 0.72),
+                this.getMat(0xef4444)
+              );
+              pillar.position.set(xPos, 0.8, 0);
+              group.add(pillar);
+            });
+            break;
+          }
+          case 'chishang': {
+            // Golden Rice Fields + Iconic Tree + Windmill
+            const field1 = new THREE.Mesh(
+              new THREE.BoxGeometry(2.0, 0.12, 1.8),
+              this.getMat(0xfacc15)
+            );
+            field1.position.set(-0.9, 0.06, 0.6);
+            group.add(field1);
+
+            const bigTree = this.createTree(1.4, 0x15803d);
+            bigTree.position.set(0.8, 0, -0.5);
+            group.add(bigTree);
+
+            const whiteFrame = new THREE.Mesh(
+              new THREE.TorusGeometry(0.55, 0.06, 6, 12),
+              this.getMat(0xffffff)
+            );
+            whiteFrame.position.set(-0.6, 0.6, -1.0);
+            group.add(whiteFrame);
+            break;
+          }
+          case 'bali': {
+            // Slanted Octagonal Archaeology Museum + Mangrove Strip
+            const museum = new THREE.Mesh(
+              new THREE.CylinderGeometry(0.7, 1.0, 1.5, 6),
+              this.getMat(0x64748b)
+            );
+            museum.position.set(-0.6, 0.7, -0.4);
+            museum.rotation.z = 0.22;
+            museum.castShadow = true;
+            group.add(museum);
+
+            const river = new THREE.Mesh(
+              new THREE.BoxGeometry(1.4, 0.08, 3.2),
+              this.getMat(0x0d9488)
+            );
+            river.position.set(1.2, 0.03, 0.2);
+            group.add(river);
+            break;
+          }
+          case 'tamsui': {
+            // White Lover's Bridge Arch + Sunset Sail
+            const river = new THREE.Mesh(
+              new THREE.BoxGeometry(3.4, 0.08, 1.4),
+              this.getMat(0xfb923c)
+            );
+            river.position.set(0, 0.03, 0.9);
+            group.add(river);
+
+            const mast = new THREE.Mesh(
+              new THREE.ConeGeometry(0.15, 1.9, 6),
+              this.getMat(0xffffff)
+            );
+            mast.position.set(0, 0.95, 0.8);
+            mast.rotation.z = -0.25;
+            group.add(mast);
+
+            const fort = new THREE.Mesh(
+              new THREE.BoxGeometry(1.1, 0.9, 1.0),
+              this.getMat(0xdc2626)
+            );
+            fort.position.set(-0.9, 0.45, -0.8);
+            group.add(fort);
+            break;
+          }
+          case 'dongshan': {
+            // Red Arch Bridge + Melon-shed Station Roof
+            const river = new THREE.Mesh(
+              new THREE.BoxGeometry(1.4, 0.08, 3.6),
+              this.getMat(0x38bdf8)
+            );
+            river.position.set(0.5, 0.03, 0);
+            group.add(river);
+
+            const redBridge = new THREE.Mesh(
+              new THREE.TorusGeometry(0.95, 0.12, 6, 12, Math.PI),
+              this.getMat(0xef4444)
+            );
+            redBridge.position.set(0.5, 0.1, 0);
+            group.add(redBridge);
+
+            const shed = new THREE.Mesh(
+              new THREE.CylinderGeometry(0.7, 0.7, 1.6, 8, 1, false, 0, Math.PI),
+              this.getMat(0x10b981)
+            );
+            shed.rotation.z = Math.PI / 2;
+            shed.position.set(-1.1, 0.1, -0.6);
+            group.add(shed);
+            break;
+          }
+          case 'qixingtan': {
+            // White Lighthouse + Stacked Pebbles + Crescent Ocean
+            const ocean = new THREE.Mesh(
+              new THREE.CylinderGeometry(2.3, 2.3, 0.08, 16, 1, false, 0, Math.PI),
+              this.getMat(0x2563eb)
+            );
+            ocean.position.set(0.8, 0.03, 0);
+            group.add(ocean);
+
+            const lighthouse = new THREE.Mesh(
+              new THREE.CylinderGeometry(0.25, 0.4, 1.7, 8),
+              this.getMat(0xffffff)
+            );
+            lighthouse.position.set(-0.9, 0.85, -0.6);
+            lighthouse.castShadow = true;
+            group.add(lighthouse);
+
+            const topLight = new THREE.Mesh(
+              new THREE.SphereGeometry(0.24, 8, 8),
+              this.getMat(0xfacc15)
+            );
+            topLight.position.set(-0.9, 1.75, -0.6);
+            group.add(topLight);
+            break;
+          }
+          case 'lotuspond': {
+            // Twin Dragon & Tiger Pagodas + Lotus Pond
+            const pond = new THREE.Mesh(
+              new THREE.CylinderGeometry(2.0, 2.0, 0.08, 16),
+              this.getMat(0x14b8a6)
+            );
+            pond.position.set(0, 0.03, 0.3);
+            group.add(pond);
+
+            [-0.75, 0.75].forEach((xPos, idx) => {
+              const pagoda = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.32, 0.42, 1.5, 6),
+                this.getMat(idx === 0 ? 0xf59e0b : 0xef4444)
+              );
+              pagoda.position.set(xPos, 0.75, 0.3);
+              pagoda.castShadow = true;
+              group.add(pagoda);
+
+              const roof = new THREE.Mesh(
+                new THREE.ConeGeometry(0.55, 0.45, 6),
+                this.getMat(0x15803d)
+              );
+              roof.position.set(xPos, 1.65, 0.3);
+              group.add(roof);
+            });
+            break;
+          }
+        }
+        return group;
+      },
+
+      // Create Buildable Workshop 3D Objects
+      createBuildableMesh(type) {
+        const group = new THREE.Group();
+        switch (type) {
+          case 'station': {
+            const base = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.8, 0.9), this.getMat(0xfef3c7));
+            base.position.y = 0.4;
+            base.castShadow = true;
+            const roof = new THREE.Mesh(new THREE.ConeGeometry(0.88, 0.55, 4), this.getMat(0xef4444));
+            roof.position.y = 1.05;
+            roof.rotation.y = Math.PI / 4;
+            group.add(base, roof);
+            break;
+          }
+          case 'tree': {
+            return this.createTree(0.95, 0x16a34a);
+          }
+          case 'flower': {
+            const box = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.16, 0.5), this.getMat(0x92400e));
+            box.position.y = 0.08;
+            group.add(box);
+            const colors = [0xf43f5e, 0xfacc15, 0xa855f7, 0x38bdf8];
+            for (let i = 0; i < 4; i++) {
+              const fl = new THREE.Mesh(new THREE.DodecahedronGeometry(0.14), this.getMat(colors[i]));
+              fl.position.set(-0.3 + i * 0.2, 0.24, (i % 2 === 0 ? 0.08 : -0.08));
+              group.add(fl);
+            }
+            break;
+          }
+          case 'lamp': {
+            const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.07, 1.3, 6), this.getMat(0x334155));
+            pole.position.y = 0.65;
+            const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 8), this.getMat(0xfef08a));
+            bulb.position.y = 1.35;
+            group.add(pole, bulb);
+            break;
+          }
+          case 'bench': {
+            const seat = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.1, 0.35), this.getMat(0xb45309));
+            seat.position.y = 0.28;
+            const back = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.32, 0.08), this.getMat(0xd97706));
+            back.position.set(0, 0.45, -0.14);
+            group.add(seat, back);
+            break;
+          }
+          case 'balloon': {
+            const str = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.9, 4), this.getMat(0xffffff));
+            str.position.y = 0.45;
+            const bal = new THREE.Mesh(new THREE.SphereGeometry(0.35, 10, 10), this.getMat(0xec4899));
+            bal.position.y = 1.15;
+            group.add(str, bal);
+            break;
+          }
+          case 'flag': {
+            const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 1.3, 6), this.getMat(0x94a3b8));
+            pole.position.y = 0.65;
+            const flag = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.32, 0.04), this.getMat(0x0ea5e9));
+            flag.position.set(0.28, 1.1, 0);
+            group.add(pole, flag);
+            break;
+          }
+          case 'bikerack': {
+            [-0.3, 0, 0.3].forEach(x => {
+              const hoop = new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.03, 6, 10, Math.PI), this.getMat(0x0284c7));
+              hoop.position.set(x, 0.05, 0);
+              group.add(hoop);
+            });
+            break;
+          }
+        }
+        return group;
+      }
+    };
+
+    /**
+     * =========================================================================
+     * MODULE 4: 3D WORLD ENGINE & NPC SYSTEM (Three.js 場景、鏡頭與角色動態)
+     * =========================================================================
+     */
+    const WorldEngine = {
+      scene: null,
+      camera: null,
+      renderer: null,
+      controls: null,
+      raycaster: new THREE.Raycaster(),
+      pointer: new THREE.Vector2(),
+      clock: new THREE.Clock(),
+      islands: [], // { data, group, topMesh, npcs: [] }
+      clouds: [],
+      bridges: [], // { uid, fromId, toId, mesh }
+      customMeshes: [], // { uid, islandId, type, mesh }
+      cameraTargetPos: null,
+      cameraTargetLookAt: null,
+      isAnimatingCamera: false,
+
+      init() {
+        const container = document.getElementById('canvas-container');
+        this.scene = new THREE.Scene();
+        this.scene.fog = new THREE.FogExp2(0xbae6fd, 0.0085);
+
+        this.camera = new THREE.PerspectiveCamera(46, window.innerWidth / window.innerHeight, 0.1, 250);
+        this.camera.position.set(0, 26, 36);
+
+        this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
+        this.renderer.setSize(window.innerWidth, window.innerHeight);
+        this.renderer.shadowMap.enabled = true;
+        this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        this.setQuality('auto');
+        container.appendChild(this.renderer.domElement);
+
+        // OrbitControls
+        this.controls = new OrbitControls(this.camera, this.renderer.domElement);
+        this.controls.enableDamping = true;
+        this.controls.dampingFactor = 0.06;
+        this.controls.maxPolarAngle = Math.PI * 0.48;
+        this.controls.minDistance = 6;
+        this.controls.maxDistance = 65;
+
+        // Cancel auto camera flight if user drags manually
+        this.controls.addEventListener('start', () => {
+          this.isAnimatingCamera = false;
+        });
+
+        this.setupLights();
+        this.buildClouds();
+        this.buildIslands();
+        this.restoreSavedWorld();
+
+        // Events
+        window.addEventListener('resize', () => this.onResize());
+        this.renderer.domElement.addEventListener('pointerdown', (e) => this.onPointerDown(e));
+        this.renderer.domElement.addEventListener('pointermove', (e) => this.onPointerMove(e));
+
+        this.animate();
+      },
+
+      setQuality(mode) {
+        const isMobile = window.innerWidth < 768;
+        if (mode === 'low' || (mode === 'auto' && isMobile)) {
+          this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.25));
+          this.renderer.shadowMap.enabled = false;
+        } else {
+          this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+          this.renderer.shadowMap.enabled = true;
+        }
+      },
+
+      setupLights() {
+        const hemiLight = new THREE.HemisphereLight(0xffffff, 0x38bdf8, 0.95);
+        hemiLight.position.set(0, 40, 0);
+        this.scene.add(hemiLight);
+
+        const dirLight = new THREE.DirectionalLight(0xfffbeb, 1.35);
+        dirLight.position.set(22, 38, 24);
+        dirLight.castShadow = true;
+        dirLight.shadow.mapSize.width = 1024;
+        dirLight.shadow.mapSize.height = 1024;
+        dirLight.shadow.camera.near = 5;
+        dirLight.shadow.camera.far = 95;
+        const d = 32;
+        dirLight.shadow.camera.left = -d;
+        dirLight.shadow.camera.right = d;
+        dirLight.shadow.camera.top = d;
+        dirLight.shadow.camera.bottom = -d;
+        this.scene.add(dirLight);
+      },
+
+      buildClouds() {
+        const cloudMat = new THREE.MeshStandardMaterial({
+          color: 0xffffff,
+          roughness: 0.9,
+          flatShading: true
+        });
+        for (let i = 0; i < 16; i++) {
+          const cloud = new THREE.Group();
+          const puffs = 3 + Math.floor(Math.random() * 3);
+          for (let p = 0; p < puffs; p++) {
+            const mesh = new THREE.Mesh(
+              new THREE.DodecahedronGeometry(0.9 + Math.random() * 0.8, 0),
+              cloudMat
+            );
+            mesh.position.set((p - puffs / 2) * 1.1, Math.random() * 0.4, (Math.random() - 0.5) * 0.8);
+            cloud.add(mesh);
+          }
+          cloud.position.set(
+            (Math.random() - 0.5) * 65,
+            7 + Math.random() * 8,
+            (Math.random() - 0.5) * 55
+          );
+          cloud.userData.speed = 0.25 + Math.random() * 0.35;
+          this.scene.add(cloud);
+          this.clouds.push(cloud);
+        }
+      },
+
+      buildIslands() {
+        BIKE_ROUTES_DATA.forEach((data, idx) => {
+          const group = new THREE.Group();
+          group.position.set(data.position.x, data.position.y, data.position.z);
+          group.userData = { islandId: data.id, baseY: data.position.y, phase: idx * 0.7 };
+
+          // 1. Floating Rock Cone Underside
+          const rockGeo = new THREE.ConeGeometry(data.radius * 0.96, data.radius * 1.15, 9);
+          const rockMesh = new THREE.Mesh(rockGeo, AssetFactory.getMat(0x8d6e63));
+          rockMesh.rotation.x = Math.PI;
+          rockMesh.position.y = -data.radius * 0.58;
+          rockMesh.castShadow = true;
+          group.add(rockMesh);
+
+          // 2. Grass Top Platform
+          const topGeo = new THREE.CylinderGeometry(data.radius, data.radius * 0.96, 0.45, 14);
+          const topMesh = new THREE.Mesh(topGeo, AssetFactory.getMat(data.groundColor));
+          topMesh.position.y = -0.22;
+          topMesh.receiveShadow = true;
+          topMesh.userData = { isIslandGround: true, islandId: data.id };
+          group.add(topMesh);
+
+          // 3. Circular Bike Path Track Ring
+          const pathGeo = new THREE.RingGeometry(data.radius * 0.56, data.radius * 0.74, 24);
+          const pathMesh = new THREE.Mesh(pathGeo, AssetFactory.getMat(0xf1f5f9));
+          pathMesh.rotation.x = -Math.PI / 2;
+          pathMesh.position.y = 0.015;
+          pathMesh.receiveShadow = true;
+          group.add(pathMesh);
+
+          // 4. Route-Specific Landmark
+          const landmark = AssetFactory.createLandmark(data.landmarkType, data.accentColor);
+          landmark.userData = { isLandmark: true, islandId: data.id };
+          group.add(landmark);
+
+          // 5. Decorative Trees on Perimeter
+          const treeCount = 4;
+          for (let t = 0; t < treeCount; t++) {
+            const angle = (t / treeCount) * Math.PI * 2 + 0.4;
+            const dist = data.radius * 0.82;
+            const tree = AssetFactory.createTree(0.75 + (t % 2) * 0.25);
+            tree.position.set(Math.cos(angle) * dist, 0, Math.sin(angle) * dist);
+            group.add(tree);
+          }
+
+          // 6. Autonomous Cyclist & Tourist NPCs
+          const npcInstances = [];
+          const shirtColors = [0x0ea5e9, 0xf97316, 0xec4899];
+          data.npcs.forEach((npcInfo, nIdx) => {
+            const npcMesh = AssetFactory.createNPC(shirtColors[nIdx % shirtColors.length], nIdx === 0);
+            const startAngle = nIdx * Math.PI + 0.5;
+            const orbitRadius = data.radius * 0.65;
+            npcMesh.position.set(Math.cos(startAngle) * orbitRadius, 0, Math.sin(startAngle) * orbitRadius);
+            npcMesh.userData = {
+              isNPC: true,
+              islandId: data.id,
+              npcIndex: nIdx,
+              angle: startAngle,
+              orbitRadius,
+              speed: (nIdx === 0 ? 0.55 : 0.32) * (nIdx % 2 === 0 ? 1 : -1),
+              pauseTimer: 0,
+              crossBridgeTarget: null,
+              crossProgress: 0
+            };
+            group.add(npcMesh);
+            npcInstances.push(npcMesh);
+          });
+
+          this.scene.add(group);
+          this.islands.push({ data, group, topMesh, npcs: npcInstances });
+        });
+      },
+
+      restoreSavedWorld() {
+        // Restore bridges
+        AppState.customBridges.forEach(b => {
+          this.spawnBridgeMesh(b.uid, b.fromId, b.toId, false);
+        });
+        // Restore objects
+        AppState.customObjects.forEach(obj => {
+          this.spawnCustomObjectMesh(obj, false);
+        });
+      },
+
+      flyToIsland(islandId, openPanel = true) {
+        const target = this.islands.find(i => i.data.id === islandId);
+        if (!target) return;
+
+        AppState.selectedIslandId = islandId;
+        UI.highlightIslandInList(islandId);
+
+        const pos = target.group.position;
+        this.cameraTargetLookAt = new THREE.Vector3(pos.x, pos.y + 0.8, pos.z);
+        this.cameraTargetPos = new THREE.Vector3(pos.x + 5.5, pos.y + 6.8, pos.z + 8.5);
+        this.isAnimatingCamera = true;
+
+        if (openPanel) {
+          UI.openDetailPanel(target.data);
+        }
+      },
+
+      flyToNPC(npcMesh) {
+        const worldPos = new THREE.Vector3();
+        npcMesh.getWorldPosition(worldPos);
+        this.cameraTargetLookAt = worldPos.clone().add(new THREE.Vector3(0, 0.6, 0));
+        this.cameraTargetPos = worldPos.clone().add(new THREE.Vector3(2.8, 3.2, 3.8));
+        this.isAnimatingCamera = true;
+      },
+
+      resetCameraOverview() {
+        this.cameraTargetLookAt = new THREE.Vector3(0, 1, 0);
+        this.cameraTargetPos = new THREE.Vector3(0, 26, 36);
+        this.isAnimatingCamera = true;
+      },
+
+      onResize() {
+        this.camera.aspect = window.innerWidth / window.innerHeight;
+        this.camera.updateProjectionMatrix();
+        this.renderer.setSize(window.innerWidth, window.innerHeight);
+      },
+
+      updatePointer(e) {
+        const rect = this.renderer.domElement.getBoundingClientRect();
+        this.pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+        this.pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+      },
+
+      onPointerMove(e) {
+        if (BuilderSystem.isOpen && BuilderSystem.activeItemType) {
+          this.updatePointer(e);
+          BuilderSystem.updatePreviewPosition(this.raycaster, this.pointer, this.camera, this.islands);
+        }
+      },
+
+      onPointerDown(e) {
+        // Ignore right-click or multi-touch
+        if (e.button !== undefined && e.button !== 0) return;
+        this.updatePointer(e);
+        this.raycaster.setFromCamera(this.pointer, this.camera);
+
+        // 1. If Builder Workshop is open & placing item or bridge
+        if (BuilderSystem.isOpen) {
+          const handled = BuilderSystem.handleCanvasClick(this.raycaster, this.islands, this.customMeshes);
+          if (handled) return;
+        }
+
+        // 2. Check NPC clicks first
+        const allNpcMeshes = this.islands.flatMap(i => i.npcs);
+        const npcHits = this.raycaster.intersectObjects(allNpcMeshes, true);
+        if (npcHits.length > 0) {
+          let obj = npcHits[0].object;
+          while (obj && !obj.userData?.isNPC) obj = obj.parent;
+          if (obj) {
+            const island = this.islands.find(i => i.data.id === obj.userData.islandId);
+            const npcData = island.data.npcs[obj.userData.npcIndex];
+            this.flyToNPC(obj);
+            UI.openNpcDialog(island.data, npcData);
+            return;
+          }
+        }
+
+        // 3. Check Island Ground / Landmark clicks
+        const islandGroups = this.islands.map(i => i.group);
+        const hits = this.raycaster.intersectObjects(islandGroups, true);
+        if (hits.length > 0) {
+          let obj = hits[0].object;
+          while (obj && !obj.userData?.islandId) obj = obj.parent;
+          if (obj && obj.userData.islandId) {
+            this.flyToIsland(obj.userData.islandId, true);
+          }
+        }
+      },
+
+      spawnCustomObjectMesh(objData, recordHistory = false) {
+        const island = this.islands.find(i => i.data.id === objData.islandId);
+        if (!island) return null;
+
+        const mesh = AssetFactory.createBuildableMesh(objData.type);
+        mesh.position.set(objData.x, objData.y, objData.z);
+        mesh.rotation.y = objData.rotY || 0;
+        mesh.userData = { isCustomObj: true, uid: objData.uid, islandId: objData.islandId, type: objData.type };
+        island.group.add(mesh);
+
+        this.customMeshes.push({ uid: objData.uid, islandId: objData.islandId, type: objData.type, mesh });
+        return mesh;
+      },
+
+      spawnBridgeMesh(uid, fromId, toId) {
+        const islA = this.islands.find(i => i.data.id === fromId);
+        const islB = this.islands.find(i => i.data.id === toId);
+        if (!islA || !islB) return null;
+
+        const posA = islA.group.position.clone();
+        const posB = islB.group.position.clone();
+        const dir = new THREE.Vector3().subVectors(posB, posA);
+        const totalDist = dir.length();
+        const dirNorm = dir.clone().normalize();
+
+        // Start & end at island edges
+        const startPt = posA.clone().addScaledVector(dirNorm, islA.data.radius * 0.85);
+        const endPt = posB.clone().addScaledVector(dirNorm, -islB.data.radius * 0.85);
+        const spanVec = new THREE.Vector3().subVectors(endPt, startPt);
+        const bridgeLen = spanVec.length();
+        const midPt = new THREE.Vector3().addVectors(startPt, endPt).multiplyScalar(0.5);
+
+        const bridgeGroup = new THREE.Group();
+        bridgeGroup.position.copy(midPt);
+        bridgeGroup.lookAt(endPt);
+
+        // Wooden Plank Deck
+        const deck = new THREE.Mesh(
+          new THREE.BoxGeometry(1.15, 0.16, bridgeLen),
+          AssetFactory.getMat(0xd97706)
+        );
+        deck.castShadow = true;
+        deck.receiveShadow = true;
+        bridgeGroup.add(deck);
+
+        // Side Guardrails
+        [-0.52, 0.52].forEach(xOffset => {
+          const rail = new THREE.Mesh(
+            new THREE.BoxGeometry(0.08, 0.35, bridgeLen),
+            AssetFactory.getMat(0xfef3c7)
+          );
+          rail.position.set(xOffset, 0.22, 0);
+          bridgeGroup.add(rail);
+        });
+
+        this.scene.add(bridgeGroup);
+        this.bridges.push({ uid, fromId, toId, mesh: bridgeGroup, startPt, endPt });
+        return bridgeGroup;
+      },
+
+      animate() {
+        requestAnimationFrame(() => this.animate());
+        const dt = Math.min(this.clock.getDelta(), 0.05);
+        const elapsed = this.clock.getElapsedTime();
+
+        // 1. Float Islands gently & Move NPCs
+        this.islands.forEach(isl => {
+          const { baseY, phase } = isl.group.userData;
+          isl.group.position.y = baseY + Math.sin(elapsed * 1.4 + phase) * 0.18;
+
+          // Update NPC movement
+          isl.npcs.forEach(npc => {
+            const u = npc.userData;
+            // Wave arm animation
+            if (u.arm) {
+              u.arm.rotation.z = -0.4 + Math.sin(elapsed * 5 + u.npcIndex) * 0.35;
+            }
+
+            // Check if NPC can cross a built bridge!
+            const connectedBridge = this.bridges.find(b => b.fromId === u.islandId || b.toId === u.islandId);
+            if (connectedBridge && u.npcIndex === 0 && Math.sin(elapsed * 0.25 + phase) > 0.7) {
+              // Walk along bridge between islands
+              const isFrom = connectedBridge.fromId === u.islandId;
+              const p1 = isFrom ? connectedBridge.startPt : connectedBridge.endPt;
+              const p2 = isFrom ? connectedBridge.endPt : connectedBridge.startPt;
+              const t = (Math.sin(elapsed * 0.6) + 1) * 0.5;
+              const worldTarget = new THREE.Vector3().lerpVectors(p1, p2, t);
+              const localTarget = isl.group.worldToLocal(worldTarget.clone());
+              npc.lookAt(worldTarget);
+              npc.position.copy(localTarget);
+            } else {
+              // Orbit safely along island bike ring
+              u.angle += u.speed * dt;
+              const nextX = Math.cos(u.angle) * u.orbitRadius;
+              const nextZ = Math.sin(u.angle) * u.orbitRadius;
+              const lookAngle = u.angle + (u.speed > 0 ? Math.PI / 2 : -Math.PI / 2);
+              npc.position.set(nextX, 0, nextZ);
+              npc.rotation.y = -lookAngle + Math.PI / 2;
+            }
+          });
+        });
+
+        // 2. Drift Clouds slowly
+        this.clouds.forEach(c => {
+          c.position.x += c.userData.speed * dt;
+          if (c.position.x > 36) c.position.x = -36;
+        });
+
+        // 3. Smooth Camera Transition
+        if (this.isAnimatingCamera && this.cameraTargetPos && this.cameraTargetLookAt) {
+          this.camera.position.lerp(this.cameraTargetPos, 0.065);
+          this.controls.target.lerp(this.cameraTargetLookAt, 0.065);
+          if (this.camera.position.distanceTo(this.cameraTargetPos) < 0.15) {
+            this.isAnimatingCamera = false;
+          }
+        }
+
+        this.controls.update();
+        this.renderer.render(this.scene, this.camera);
+      }
+    };
+
+    /**
+     * =========================================================================
+     * MODULE 5: ISLAND CREATIVE BUILDER & BRIDGE SYSTEM (創意建造與橋梁系統)
+     * =========================================================================
+     */
+    const BuilderSystem = {
+      isOpen: false,
+      mode: 'select', // 'select' | 'place' | 'bridge'
+      activeItemType: null,
+      previewMesh: null,
+      selectedCustomUid: null,
+      bridgeFirstIslandId: null,
+      historyStack: [],
+      redoStack: [],
+
+      initPalette() {
+        const container = document.getElementById('builder-items-palette');
+        container.innerHTML = BUILDER_ITEMS.map(item => `
+          <button data-item="${item.type}" onclick="BuilderSystem.selectItem('${item.type}')"
+            class="builder-item-btn shrink-0 px-3 py-2 rounded-2xl border border-slate-200 bg-white hover:bg-emerald-50 text-slate-700 flex flex-col items-center gap-0.5 min-w-[68px] btn-bouncy">
+            <span class="text-base">${item.icon}</span>
+            <span class="text-[10px] font-bold">${item.name}</span>
+          </button>
+        `).join('');
+      },
+
+      setMode(mode) {
+        this.mode = mode;
+        this.activeItemType = null;
+        this.bridgeFirstIslandId = null;
+        this.clearPreview();
+        this.deselectObject();
+
+        document.querySelectorAll('.builder-tool-btn, .builder-item-btn').forEach(btn => {
+          btn.classList.remove('border-2', 'border-sky-500', 'border-emerald-500', 'bg-sky-50', 'bg-emerald-50');
+          btn.classList.add('border', 'border-slate-200', 'bg-white');
+        });
+
+        const activeBtn = document.querySelector(`[data-tool="${mode}"]`);
+        if (activeBtn) {
+          activeBtn.classList.remove('border', 'border-slate-200', 'bg-white');
+          activeBtn.classList.add('border-2', 'border-sky-500', 'bg-sky-50');
+        }
+
+        const hint = document.getElementById('builder-hint-text');
+        if (mode === 'select') {
+          hint.textContent = '點擊島上自建物件可進行旋轉或刪除';
+        } else if (mode === 'bridge') {
+          hint.textContent = '🌉 跨島橋梁模式：請先點擊「第一座島嶼」';
+        }
+      },
+
+      selectItem(type) {
+        this.mode = 'place';
+        this.activeItemType = type;
+        this.bridgeFirstIslandId = null;
+        this.deselectObject();
+
+        document.querySelectorAll('.builder-tool-btn, .builder-item-btn').forEach(btn => {
+          btn.classList.remove('border-2', 'border-sky-500', 'border-emerald-500', 'bg-sky-50', 'bg-emerald-50');
+          btn.classList.add('border', 'border-slate-200', 'bg-white');
+        });
+
+        const btn = document.querySelector(`[data-item="${type}"]`);
+        if (btn) {
+          btn.classList.remove('border', 'border-slate-200', 'bg-white');
+          btn.classList.add('border-2', 'border-emerald-500', 'bg-emerald-50');
+        }
+
+        this.clearPreview();
+        this.previewMesh = AssetFactory.createBuildableMesh(type);
+        this.previewMesh.traverse(child => {
+          if (child.isMesh) {
+            child.material = child.material.clone();
+            child.material.transparent = true;
+            child.material.opacity = 0.55;
+          }
+        });
+        this.previewMesh.visible = false;
+        WorldEngine.scene.add(this.previewMesh);
+
+        const itemInfo = BUILDER_ITEMS.find(i => i.type === type);
+        document.getElementById('builder-hint-text').textContent = `已選擇【${itemInfo.name}】：點擊任一座島嶼表面即可放置`;
+      },
+
+      clearPreview() {
+        if (this.previewMesh) {
+          WorldEngine.scene.remove(this.previewMesh);
+          this.previewMesh = null;
+        }
+      },
+
+      updatePreviewPosition(raycaster, pointer, camera, islands) {
+        if (!this.previewMesh) return;
+        raycaster.setFromCamera(pointer, camera);
+        const grounds = islands.map(i => i.topMesh);
+        const hits = raycaster.intersectObjects(grounds, false);
+        if (hits.length > 0) {
+          this.previewMesh.visible = true;
+          this.previewMesh.position.copy(hits[0].point);
+          this.previewMesh.position.y += 0.02;
+        } else {
+          this.previewMesh.visible = false;
+        }
+      },
+
+      handleCanvasClick(raycaster, islands, customMeshes) {
+        // Mode A: Place Item on Island Ground
+        if (this.mode === 'place' && this.activeItemType) {
+          const grounds = islands.map(i => i.topMesh);
+          const hits = raycaster.intersectObjects(grounds, false);
+          if (hits.length > 0) {
+            const hit = hits[0];
+            const islandId = hit.object.userData.islandId;
+            const island = islands.find(i => i.data.id === islandId);
+            const localPt = island.group.worldToLocal(hit.point.clone());
+
+            // Ensure not placing outside safe island radius
+            const distFromCenter = Math.hypot(localPt.x, localPt.z);
+            if (distFromCenter > island.data.radius * 0.88) {
+              UI.showToast('⚠️ 太靠近島嶼邊緣囉，請往內側一點放置！', 'amber');
+              return true;
+            }
+
+            const newObj = {
+              uid: 'obj_' + Date.now() + '_' + Math.floor(Math.random() * 999),
+              islandId,
+              type: this.activeItemType,
+              x: localPt.x,
+              y: 0,
+              z: localPt.z,
+              rotY: 0
+            };
+
+            this.pushHistory();
+            AppState.customObjects.push(newObj);
+            AppState.saveWorld();
+            WorldEngine.spawnCustomObjectMesh(newObj);
+            UI.showToast('✨ 成功放置物件！已自動儲存於本機', 'emerald');
+            return true;
+          }
+        }
+
+        // Mode B: Build Cross-Island Bridge
+        if (this.mode === 'bridge') {
+          const islandGroups = islands.map(i => i.group);
+          const hits = raycaster.intersectObjects(islandGroups, true);
+          if (hits.length > 0) {
+            let obj = hits[0].object;
+            while (obj && !obj.userData?.islandId) obj = obj.parent;
+            const clickedId = obj?.userData?.islandId;
+            if (!clickedId) return false;
+
+            if (!this.bridgeFirstIslandId) {
+              this.bridgeFirstIslandId = clickedId;
+              const islName = BIKE_ROUTES_DATA.find(d => d.id === clickedId).name;
+              document.getElementById('builder-hint-text').textContent = `🌉 起點【${islName}】已鎖定，請點擊相鄰的「第二座島嶼」完成架橋！`;
+              UI.showToast(`已選擇起點：${islName}`, 'sky');
+            } else if (this.bridgeFirstIslandId === clickedId) {
+              UI.showToast('⚠️ 不能連接同一座島嶼，請選擇另一座相鄰島嶼！', 'amber');
+            } else {
+              this.tryCreateBridge(this.bridgeFirstIslandId, clickedId);
+              this.bridgeFirstIslandId = null;
+              document.getElementById('builder-hint-text').textContent = '🌉 跨島橋梁模式：請點擊第一座島嶼繼續架設新橋梁';
+            }
+            return true;
+          }
+        }
+
+        // Mode C: Select Existing Custom Object
+        if (this.mode === 'select') {
+          const meshList = customMeshes.map(c => c.mesh);
+          const hits = raycaster.intersectObjects(meshList, true);
+          if (hits.length > 0) {
+            let obj = hits[0].object;
+            while (obj && !obj.userData?.isCustomObj) obj = obj.parent;
+            if (obj) {
+              this.selectCustomObject(obj.userData.uid);
+              return true;
+            }
+          }
+        }
+
+        return false;
+      },
+
+      tryCreateBridge(fromId, toId) {
+        // Check duplicate
+        const exists = AppState.customBridges.some(
+          b => (b.fromId === fromId && b.toId === toId) || (b.fromId === toId && b.toId === fromId)
+        );
+        if (exists) {
+          UI.showToast('🌉 這兩座島嶼之間已經有自行車橋梁囉！', 'amber');
+          return;
+        }
+
+        const islA = WorldEngine.islands.find(i => i.data.id === fromId);
+        const islB = WorldEngine.islands.find(i => i.data.id === toId);
+        const dist = islA.group.position.distanceTo(islB.group.position);
+
+        if (dist > 22) {
+          UI.showToast('❌ 兩座島嶼距離太遠，無法架設安全的跨島自行車橋！請選擇較近的鄰島。', 'rose');
+          return;
+        }
+
+        this.pushHistory();
+        const bridgeData = { uid: 'br_' + Date.now(), fromId, toId };
+        AppState.customBridges.push(bridgeData);
+        AppState.saveWorld();
+        WorldEngine.spawnBridgeMesh(bridgeData.uid, fromId, toId);
+        UI.showToast('🎉 跨島自行車橋架設完成！單車騎士現在可以騎橋往返兩座島嶼囉！', 'emerald');
+      },
+
+      selectCustomObject(uid) {
+        this.selectedCustomUid = uid;
+        const entry = WorldEngine.customMeshes.find(c => c.uid === uid);
+        if (!entry) return;
+        const itemInfo = BUILDER_ITEMS.find(i => i.type === entry.type);
+        document.getElementById('selected-obj-name').textContent = itemInfo ? itemInfo.name : '自建物件';
+        document.getElementById('builder-selected-actions').classList.remove('hidden');
+      },
+
+      deselectObject() {
+        this.selectedCustomUid = null;
+        document.getElementById('builder-selected-actions').classList.add('hidden');
+      },
+
+      rotateSelected() {
+        if (!this.selectedCustomUid) return;
+        const entry = WorldEngine.customMeshes.find(c => c.uid === this.selectedCustomUid);
+        const dataObj = AppState.customObjects.find(o => o.uid === this.selectedCustomUid);
+        if (entry && dataObj) {
+          this.pushHistory();
+          entry.mesh.rotation.y += Math.PI / 4;
+          dataObj.rotY = entry.mesh.rotation.y;
+          AppState.saveWorld();
+        }
+      },
+
+      deleteSelected() {
+        if (!this.selectedCustomUid) return;
+        this.pushHistory();
+        const idx = WorldEngine.customMeshes.findIndex(c => c.uid === this.selectedCustomUid);
+        if (idx !== -1) {
+          const entry = WorldEngine.customMeshes[idx];
+          entry.mesh.parent.remove(entry.mesh);
+          WorldEngine.customMeshes.splice(idx, 1);
+        }
+        AppState.customObjects = AppState.customObjects.filter(o => o.uid !== this.selectedCustomUid);
+        AppState.saveWorld();
+        this.deselectObject();
+        UI.showToast('🗑️ 已刪除選取的自建物件', 'slate');
+      },
+
+      pushHistory() {
+        this.historyStack.push(JSON.stringify({
+          objects: AppState.customObjects,
+          bridges: AppState.customBridges
+        }));
+        if (this.historyStack.length > 20) this.historyStack.shift();
+        this.redoStack = [];
+      },
+
+      applySnapshot(snapshotStr) {
+        const snap = JSON.parse(snapshotStr);
+        // Clear current scene custom objects & bridges
+        WorldEngine.customMeshes.forEach(c => c.mesh.parent?.remove(c.mesh));
+        WorldEngine.customMeshes = [];
+        WorldEngine.bridges.forEach(b => WorldEngine.scene.remove(b.mesh));
+        WorldEngine.bridges = [];
+
+        AppState.customObjects = snap.objects || [];
+        AppState.customBridges = snap.bridges || [];
+        AppState.saveWorld();
+        WorldEngine.restoreSavedWorld();
+        this.deselectObject();
+      },
+
+      undo() {
+        if (this.historyStack.length === 0) {
+          UI.showToast('目前沒有可撤銷的步驟', 'slate');
+          return;
+        }
+        this.redoStack.push(JSON.stringify({
+          objects: AppState.customObjects,
+          bridges: AppState.customBridges
+        }));
+        const prev = this.historyStack.pop();
+        this.applySnapshot(prev);
+        UI.showToast('↩ 已撤銷上一步建造操作', 'sky');
+      },
+
+      redo() {
+        if (this.redoStack.length === 0) {
+          UI.showToast('目前沒有可恢復的步驟', 'slate');
+          return;
+        }
+        this.historyStack.push(JSON.stringify({
+          objects: AppState.customObjects,
+          bridges: AppState.customBridges
+        }));
+        const next = this.redoStack.pop();
+        this.applySnapshot(next);
+        UI.showToast('↪ 已恢復建造操作', 'sky');
+      },
+
+      clearCustom() {
+        if (AppState.customObjects.length === 0 && AppState.customBridges.length === 0) {
+          UI.showToast('島嶼目前已經是預設乾淨狀態囉！', 'slate');
+          return;
+        }
+        this.pushHistory();
+        this.applySnapshot(JSON.stringify({ objects: [], bridges: [] }));
+        UI.showToast('🧹 已清空所有自建物件與跨島橋梁，還原預設群島！', 'amber');
+      }
+    };
+
+    /**
+     * =========================================================================
+     * MODULE 6: AUTO AERIAL TOUR SYSTEM (自動空中導覽系統)
+     * =========================================================================
+     */
+    const TourSystem = {
+      isActive: false,
+      isPaused: false,
+      currentIndex: 0,
+      timer: null,
+
+      start() {
+        this.isActive = true;
+        this.isPaused = false;
+        this.currentIndex = 0;
+        UI.closeDetailPanel();
+        UI.toggleBuilderDrawer(false);
+        UI.closeNpcDialog();
+
+        document.getElementById('tour-overlay').classList.remove('hidden');
+        document.getElementById('tour-pause-btn').textContent = '⏸ 暫停';
+        this.goToStep(0);
+      },
+
+      goToStep(idx) {
+        if (!this.isActive) return;
+        this.currentIndex = (idx + BIKE_ROUTES_DATA.length) % BIKE_ROUTES_DATA.length;
+        const route = BIKE_ROUTES_DATA[this.currentIndex];
+
+        document.getElementById('tour-step-badge').textContent = `空中導覽 ${this.currentIndex + 1} / ${BIKE_ROUTES_DATA.length}`;
+        document.getElementById('tour-island-title').textContent = `${route.name}（${route.region}）`;
+        document.getElementById('tour-island-desc').textContent = route.intro;
+
+        WorldEngine.flyToIsland(route.id, false);
+
+        clearTimeout(this.timer);
+        if (!this.isPaused) {
+          this.timer = setTimeout(() => {
+            this.goToStep(this.currentIndex + 1);
+          }, 5500);
+        }
+      },
+
+      togglePause() {
+        this.isPaused = !this.isPaused;
+        const btn = document.getElementById('tour-pause-btn');
+        if (this.isPaused) {
+          clearTimeout(this.timer);
+          btn.textContent = '▶ 繼續';
+        } else {
+          btn.textContent = '⏸ 暫停';
+          this.goToStep(this.currentIndex + 1);
+        }
+      },
+
+      prev() {
+        this.goToStep(this.currentIndex - 1);
+      },
+
+      next() {
+        this.goToStep(this.currentIndex + 1);
+      },
+
+      openCurrentDetail() {
+        const route = BIKE_ROUTES_DATA[this.currentIndex];
+        this.stop();
+        UI.openDetailPanel(route);
+      },
+
+      stop() {
+        this.isActive = false;
+        clearTimeout(this.timer);
+        document.getElementById('tour-overlay').classList.add('hidden');
+      }
+    };
+
+    /**
+     * =========================================================================
+     * MODULE 7: UI CONTROLLER (介面渲染、問答互動與護照管理)
+     * =========================================================================
+     */
+    const UI = {
+      init() {
+        this.renderIslandList();
+        this.updateProgressUI();
+        BuilderSystem.initPalette();
+      },
+
+      toggleLeftSidebar(show) {
+        const sidebar = document.getElementById('left-sidebar');
+        const expandBtn = document.getElementById('btn-expand-left');
+        if (show) {
+          sidebar.classList.remove('-translate-x-[120%]', 'opacity-0');
+          expandBtn.classList.add('hidden');
+        } else {
+          sidebar.classList.add('-translate-x-[120%]', 'opacity-0');
+          expandBtn.classList.remove('hidden');
+        }
+      },
+
+      toggleBuilderDrawer(forceState) {
+        const drawer = document.getElementById('builder-drawer');
+        const nextState = forceState !== undefined ? forceState : !BuilderSystem.isOpen;
+        BuilderSystem.isOpen = nextState;
+
+        if (nextState) {
+          TourSystem.stop();
+          this.closeNpcDialog();
+          drawer.classList.remove('translate-y-[120%]', 'opacity-0');
+          BuilderSystem.setMode('select');
+        } else {
+          drawer.classList.add('translate-y-[120%]', 'opacity-0');
+          BuilderSystem.clearPreview();
+          BuilderSystem.deselectObject();
+        }
+      },
+
+      renderIslandList() {
+        const container = document.getElementById('island-list-container');
+        container.innerHTML = BIKE_ROUTES_DATA.map((route, idx) => {
+          const isDone = AppState.completedQuizzes.has(route.id);
+          return `
+            <button data-list-id="${route.id}" onclick="WorldEngine.flyToIsland('${route.id}', true)"
+              class="island-nav-item w-full text-left px-3 py-2 rounded-xl bg-white/80 hover:bg-emerald-50 border border-slate-100 flex items-center justify-between transition btn-bouncy">
+              <div class="flex items-center gap-2 min-w-0">
+                <span class="w-5 h-5 rounded-lg bg-emerald-100 text-emerald-700 font-black text-[11px] flex items-center justify-center shrink-0">${idx + 1}</span>
+                <span class="text-xs font-bold text-slate-700 truncate">${route.name}</span>
+              </div>
+              <span class="text-sm shrink-0" title="${isDone ? '已完成路線探索' : '尚未完成問答'}">${isDone ? route.badge.icon : '⚪'}</span>
+            </button>
+          `;
+        }).join('');
+      },
+
+      highlightIslandInList(islandId) {
+        document.querySelectorAll('.island-nav-item').forEach(el => {
+          if (el.dataset.listId === islandId) {
+            el.classList.add('ring-2', 'ring-emerald-500', 'bg-emerald-50');
+          } else {
+            el.classList.remove('ring-2', 'ring-emerald-500', 'bg-emerald-50');
+          }
+        });
+      },
+
+      openDetailPanel(route) {
+        const panel = document.getElementById('right-detail-panel');
+        panel.classList.remove('translate-x-[110%]', 'opacity-0');
+
+        // Header
+        document.getElementById('detail-header-bg').style.background = `linear-gradient(135deg, ${route.themeColor}, #0ea5e9)`;
+        document.getElementById('detail-region-badge').textContent = `📍 ${route.region}`;
+        document.getElementById('detail-title').textContent = route.name;
+
+        // Real Photo & Fallback handling
+        const img = document.getElementById('detail-photo');
+        const fallback = document.getElementById('detail-photo-fallback');
+        img.classList.remove('hidden');
+        fallback.classList.add('hidden');
+        img.src = route.photoUrl;
+        img.onerror = () => {
+          img.classList.add('hidden');
+          fallback.classList.remove('hidden');
+        };
+        document.getElementById('detail-photo-credit').textContent = route.photoCredit;
+        document.getElementById('detail-photo-source-link').href = route.photoSourceUrl;
+
+        // Specs & Text
+        document.getElementById('detail-length').textContent = route.length;
+        document.getElementById('detail-difficulty').textContent = route.difficulty;
+        document.getElementById('detail-highlight').textContent = route.highlight;
+        document.getElementById('detail-intro').textContent = route.intro;
+        document.getElementById('detail-background').textContent = route.background;
+        document.getElementById('detail-trivia').textContent = route.trivia;
+
+        // Official Sources
+        const srcList = document.getElementById('detail-sources-list');
+        srcList.innerHTML = route.sources.map(s => `
+          <a href="${s.url}" target="_blank" rel="noopener noreferrer"
+            class="flex items-center justify-between p-2 rounded-xl bg-white hover:bg-sky-50 border border-slate-200/80 text-sky-700 font-bold transition">
+            <span class="truncate pr-2">🌐 ${s.title}</span>
+            <span class="shrink-0 text-[11px]">開啟網站 ↗</span>
+          </a>
+        `).join('');
+
+        // Quiz
+        this.renderQuiz(route);
+        document.getElementById('detail-scroll-body').scrollTop = 0;
+      },
+
+      closeDetailPanel() {
+        document.getElementById('right-detail-panel').classList.add('translate-x-[110%]', 'opacity-0');
+      },
+
+      renderQuiz(route) {
+        const isDone = AppState.completedQuizzes.has(route.id);
+        const statusBadge = document.getElementById('detail-badge-status');
+        const feedback = document.getElementById('detail-quiz-feedback');
+        feedback.classList.add('hidden');
+
+        if (isDone) {
+          statusBadge.textContent = `${route.badge.icon} 已獲得：${route.badge.title}`;
+          statusBadge.className = 'px-2.5 py-0.5 rounded-full text-[10px] font-black bg-amber-400 text-amber-950';
+        } else {
+          statusBadge.textContent = '挑戰中 • 答對領徽章';
+          statusBadge.className = 'px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-200 text-emerald-800';
+        }
+
+        document.getElementById('detail-quiz-question').textContent = route.quiz.question;
+        const optContainer = document.getElementById('detail-quiz-options');
+        optContainer.innerHTML = route.quiz.options.map((opt, idx) => `
+          <button onclick="UI.submitQuizAnswer('${route.id}', ${idx})"
+            class="w-full text-left px-3 py-2 rounded-xl bg-white hover:bg-emerald-100/70 border border-emerald-200 text-xs font-bold text-slate-700 transition btn-bouncy">
+            ${['A', 'B', 'C'][idx]}. ${opt}
+          </button>
+        `).join('');
+      },
+
+      submitQuizAnswer(routeId, chosenIdx) {
+        const route = BIKE_ROUTES_DATA.find(r => r.id === routeId);
+        if (!route) return;
+        const feedback = document.getElementById('detail-quiz-feedback');
+        feedback.classList.remove('hidden');
+
+        if (chosenIdx === route.quiz.answer) {
+          AppState.completedQuizzes.add(route.id);
+          AppState.saveQuizzes();
+          this.updateProgressUI();
+          this.renderIslandList();
+          this.renderQuiz(route);
+
+          feedback.className = 'text-xs font-bold p-2.5 rounded-xl bg-emerald-500 text-white';
+          feedback.textContent = `🎉 答對了！恭喜獲得【${route.badge.icon} ${route.badge.title}】！`;
+          this.showToast(`🏅 獲得新徽章：${route.badge.title}！`, 'amber');
+        } else {
+          feedback.className = 'text-xs font-bold p-2.5 rounded-xl bg-rose-100 text-rose-700 border border-rose-200';
+          feedback.textContent = '❌ 差一點點喔！再仔細看看上面的路線介紹與冷知識提示吧！';
+        }
+      },
+
+      updateProgressUI() {
+        const total = BIKE_ROUTES_DATA.length;
+        const done = AppState.completedQuizzes.size;
+        const pct = Math.round((done / total) * 100);
+
+        document.getElementById('left-progress-text').textContent = `${done} / ${total} 島 (${pct}%)`;
+        document.getElementById('left-progress-bar').style.width = `${pct}%`;
+      },
+
+      openNpcDialog(route, npcData) {
+        TourSystem.stop();
+        const card = document.getElementById('npc-dialog-card');
+        card.classList.remove('hidden');
+        document.getElementById('npc-name').textContent = npcData.name;
+        document.getElementById('npc-role').textContent = `${route.name} • ${npcData.role}`;
+        document.getElementById('npc-speech').textContent = `「${npcData.speech}」`;
+
+        const actionBtn = document.getElementById('npc-action-btn');
+        actionBtn.onclick = () => {
+          this.closeNpcDialog();
+          this.openDetailPanel(route);
+          setTimeout(() => {
+            document.getElementById('detail-quiz-box').scrollIntoView({ behavior: 'smooth' });
+          }, 250);
+        };
+      },
+
+      closeNpcDialog() {
+        document.getElementById('npc-dialog-card').classList.add('hidden');
+      },
+
+      openModal(name) {
+        if (name === 'passport') {
+          const total = BIKE_ROUTES_DATA.length;
+          const done = AppState.completedQuizzes.size;
+          const pct = Math.round((done / total) * 100);
+          document.getElementById('modal-passport-summary').textContent = `已收集 ${done} / ${total} 枚單車徽章`;
+          document.getElementById('modal-passport-percent').textContent = `${pct}%`;
+
+          const grid = document.getElementById('passport-badges-grid');
+          grid.innerHTML = BIKE_ROUTES_DATA.map(route => {
+            const unlocked = AppState.completedQuizzes.has(route.id);
+            return `
+              <div onclick="UI.closeModal('passport'); WorldEngine.flyToIsland('${route.id}', true);"
+                class="cursor-pointer p-3 rounded-2xl border-2 ${unlocked ? 'border-amber-400 bg-amber-50/90' : 'border-slate-200 bg-slate-50 opacity-70'} flex flex-col items-center text-center transition hover:scale-[1.02]">
+                <div class="text-3xl mb-1.5 ${unlocked ? 'animate-float' : 'grayscale'}">${route.badge.icon}</div>
+                <div class="text-xs font-black text-slate-800">${route.badge.title}</div>
+                <div class="text-[10px] font-semibold text-slate-500 mt-0.5">${route.name}</div>
+                <span class="mt-2 px-2 py-0.5 rounded-full text-[10px] font-bold ${unlocked ? 'bg-emerald-500 text-white' : 'bg-slate-200 text-slate-600'}">
+                  ${unlocked ? '✔ 已取得' : '待探索挑戰'}
+                </span>
+              </div>
+            `;
+          }).join('');
+
+          document.getElementById('passport-modal').classList.remove('hidden');
+        }
+      },
+
+      closeModal(name) {
+        if (name === 'passport') {
+          document.getElementById('passport-modal').classList.add('hidden');
+        }
+      },
+
+      showToast(msg, color = 'emerald') {
+        const container = document.getElementById('toast-container');
+        const toast = document.createElement('div');
+        const colors = {
+          emerald: 'bg-emerald-600 text-white',
+          sky: 'bg-sky-600 text-white',
+          amber: 'bg-amber-500 text-white',
+          rose: 'bg-rose-600 text-white',
+          slate: 'bg-slate-700 text-white'
+        };
+        toast.className = `${colors[color] || colors.emerald} px-4 py-2.5 rounded-2xl shadow-xl text-xs font-bold tracking-wide transition-all duration-300 transform translate-y-0 opacity-100`;
+        toast.textContent = msg;
+        container.appendChild(toast);
+
+        setTimeout(() => {
+          toast.classList.add('opacity-0', '-translate-y-2');
+          setTimeout(() => toast.remove(), 300);
+        }, 2800);
+      }
+    };
+
+    // Expose globals for inline HTML handlers
+    window.UI = UI;
+    window.WorldEngine = WorldEngine;
+    window.BuilderSystem = BuilderSystem;
+    window.TourSystem = TourSystem;
+
+    // Boot Application
+    window.addEventListener('DOMContentLoaded', () => {
+      AppState.load();
+      UI.init();
+      WorldEngine.init();
+    });
+  </script>
+</body>
+</html>
